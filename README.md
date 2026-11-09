@@ -46,7 +46,8 @@ NEXTAUTH_URL="http://localhost:3000"
 
 For Vercel, create a PostgreSQL database with Neon, Supabase, or Vercel
 Postgres and add its connection string as `DATABASE_URL`. The production build
-applies the Prisma schema with `prisma db push` before building Next.js.
+applies the Prisma schema with `prisma db push`, seeds the demo accounts, and
+then builds Next.js. The seed uses upserts, so redeploying is safe.
 
 ## Demo credentials
 
