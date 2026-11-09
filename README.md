@@ -19,7 +19,7 @@ it while logged in and marks only their own account present.
 
 - Next.js 15, React 19, TypeScript, Tailwind CSS
 - NextAuth.js with JWT sessions
-- Prisma 5.7 with SQLite for the local demo
+- Prisma 5.7 with PostgreSQL
 - `qrcode.react` and `html5-qrcode`
 - jsPDF, SheetJS, and Recharts
 
@@ -30,7 +30,6 @@ Requirements: Node.js 18+ and npm.
 ```bash
 npm install
 cp .env.example .env
-npx prisma db push
 npm run db:seed
 npm run dev
 ```
@@ -40,10 +39,14 @@ Open <http://localhost:3000>.
 The local `.env` should contain:
 
 ```env
-DATABASE_URL="file:./dev.db"
+DATABASE_URL="postgresql://USER:PASSWORD@HOST/DATABASE?sslmode=require"
 NEXTAUTH_SECRET="replace-with-a-long-random-secret"
 NEXTAUTH_URL="http://localhost:3000"
 ```
+
+For Vercel, create a PostgreSQL database with Neon, Supabase, or Vercel
+Postgres and add its connection string as `DATABASE_URL`. The production build
+applies the Prisma schema with `prisma db push` before building Next.js.
 
 ## Demo credentials
 
@@ -76,7 +79,8 @@ subject can be scheduled independently on multiple days.
 npm run build
 ```
 
-The build runs Prisma client generation and the Next.js production build.
+The build generates Prisma Client, applies the schema, and runs the Next.js
+production build.
 
 ## Project layout
 
@@ -92,5 +96,4 @@ The build runs Prisma client generation and the Next.js production build.
   local storage and used as a practical proxy-resistance measure.
 - IP addresses are recorded for audit purposes but are not used to block
   attendance because an entire classroom may share one public IP.
-- For production deployment, use a managed database and set a strong,
-  unique `NEXTAUTH_SECRET`.
+- Set a strong, unique `NEXTAUTH_SECRET` in every deployment environment.
