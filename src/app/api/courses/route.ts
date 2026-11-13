@@ -141,7 +141,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "User session invalid" }, { status: 401 });
     }
 
-    const dept = department || session?.user?.department || "CSE";
+    const dept = department || session?.user?.department || "Computer Science";
 
     // Build slots array or use a default slot if empty
     const slotList = Array.isArray(slots) && slots.length > 0

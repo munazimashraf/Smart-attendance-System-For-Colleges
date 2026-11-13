@@ -91,7 +91,7 @@ export default function AddStudentPage() {
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         role: "STUDENT",
-        department: department || currentCourse?.department || "CSE",
+        department: department || currentCourse?.department || "Computer Science",
         semester: Number(semester),
         registrationNumber: registrationNumber.trim(),
       });

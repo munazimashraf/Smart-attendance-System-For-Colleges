@@ -30,8 +30,9 @@ export async function POST(request: NextRequest) {
     }
 
     // 2. Fetch student from database by Roll Number (registrationNumber) using index
-    let student = await prisma.user.findFirst({
+    const student = await prisma.user.findFirst({
       where: {
+        role: "STUDENT",
         OR: [
           { registrationNumber: cleanRollNo },
           { registrationNumber: cleanRollNo.toUpperCase() },
@@ -46,55 +47,20 @@ export async function POST(request: NextRequest) {
         registrationNumber: true,
         department: true,
         semester: true,
+        isApproved: true,
       },
     });
 
-    // If student is not registered in advance, create a student entry on the fly
     if (!student) {
-      const safeRoll = cleanRollNo.replace(/[^a-zA-Z0-9_-]/g, "_");
-      const tempEmail = `roll_${safeRoll.toLowerCase()}_${Date.now()}@temp.iust.ac.in`;
-      try {
-        student = await prisma.user.create({
-          data: {
-            firstName: "Student",
-            lastName: cleanRollNo,
-            email: tempEmail,
-            password: "temp_student_auto_created",
-            role: "STUDENT",
-            registrationNumber: cleanRollNo,
-            department: attendanceSession.class.department || "Computer Science",
-            semester: attendanceSession.class.semester || 1,
-          },
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            email: true,
-            registrationNumber: true,
-            department: true,
-            semester: true,
-          },
-        });
-      } catch {
-        // Fallback in case of concurrent scan
-        student = await prisma.user.findFirst({
-          where: { registrationNumber: cleanRollNo },
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            email: true,
-            registrationNumber: true,
-            department: true,
-            semester: true,
-          },
-        });
-        if (!student) {
-          return NextResponse.json({
-            error: `Unable to register attendance for roll number ${cleanRollNo}. Please try again.`,
-          }, { status: 500 });
-        }
-      }
+      return NextResponse.json({
+        error: `Roll Number "${cleanRollNo}" is not registered. Please register through the Student Registration QR first or contact the Admin/HOD.`,
+      }, { status: 404 });
+    }
+
+    if (student.isApproved === false) {
+      return NextResponse.json({
+        error: `Your registration is pending approval by the Admin/HOD. Please wait for confirmation.`,
+      }, { status: 403 });
     }
 
     // 3. Automatically ensure enrollment in this class created by admin

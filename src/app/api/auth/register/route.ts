@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
         firstName,
         lastName,
         role: role || "STUDENT",
-        department: department || "CSE",
+        department: department || "Computer Science",
         subject: subject || null,
         semester: semester ? Number(semester) : null,
       },

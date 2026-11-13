@@ -66,9 +66,13 @@ function StudentRegistrationContent() {
         }
       }
       if (res.data?.departments && res.data.departments.length > 0) {
-        setAvailableDepartments(res.data.departments);
-        if (!preselectedDept) {
-          setDepartment(res.data.departments[0]);
+        // Filter out "CSE" to ensure only "Computer Science" is shown
+        const cleanedDepts = res.data.departments
+          .map((d: string) => (d.trim().toUpperCase() === "CSE" ? "Computer Science" : d.trim()))
+          .filter((d: string, idx: number, arr: string[]) => d !== "CSE" && arr.indexOf(d) === idx);
+        setAvailableDepartments(cleanedDepts.length > 0 ? cleanedDepts : ["Computer Science"]);
+        if (!preselectedDept || preselectedDept.toUpperCase() === "CSE") {
+          setDepartment("Computer Science");
         }
       }
     } catch (err) {

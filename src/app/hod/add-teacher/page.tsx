@@ -13,7 +13,7 @@ export default function AddTeacherPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("Demo@123");
   const [registrationNumber, setRegistrationNumber] = useState("");
-  const [department, setDepartment] = useState("CSE");
+  const [department, setDepartment] = useState("Computer Science");
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
 

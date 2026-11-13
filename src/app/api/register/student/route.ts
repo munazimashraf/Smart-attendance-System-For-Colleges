@@ -20,7 +20,13 @@ export async function GET() {
     const deptSet = new Set<string>();
 
     classes.forEach((c) => {
-      if (c.department) deptSet.add(c.department);
+      if (c.department) {
+        // Normalize any legacy CSE or variation to "Computer Science"
+        const normalized = c.department.trim().toUpperCase() === "CSE"
+          ? "Computer Science"
+          : c.department.trim();
+        deptSet.add(normalized);
+      }
       if (c.name) {
         const existing = coursesMap.get(c.name) || { department: c.department, subjects: [] };
         if (c.subject && !existing.subjects.includes(c.subject)) {
@@ -30,9 +36,13 @@ export async function GET() {
       }
     });
 
+    // Remove any remaining "CSE" entry and ensure Computer Science is present
+    deptSet.delete("CSE");
+    deptSet.delete("cse");
+    deptSet.delete("Cse");
+
     if (deptSet.size === 0) {
       deptSet.add("Computer Science");
-      deptSet.add("Information Technology");
     }
 
     const courseList = Array.from(coursesMap.entries()).map(([name, data]) => ({
@@ -50,8 +60,8 @@ export async function GET() {
     console.error("Fetch registration options error:", error);
     return NextResponse.json({
       courses: [],
-      courseNames: ["MCA / MIT", "MCA 1st Sem"],
-      departments: ["Computer Science", "Information Technology"],
+      courseNames: ["MCA / MIT"],
+      departments: ["Computer Science"],
     });
   }
 }
