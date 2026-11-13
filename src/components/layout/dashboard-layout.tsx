@@ -140,7 +140,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
   };
 
   return (
-    <div className="flex h-screen bg-gray-50 dark:bg-slate-950 overflow-hidden font-sans">
+    <div className="flex h-[100dvh] min-h-[100dvh] max-h-[100dvh] bg-gray-50 dark:bg-slate-950 overflow-hidden font-sans">
       {/* Mobile Drawer Backdrop */}
       <AnimatePresence>
         {sidebarOpen && (
@@ -263,58 +263,94 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
       </aside>
 
       {/* Main App Content Viewport */}
-      <div className="flex-1 flex flex-col overflow-hidden w-full relative">
-        {/* Mobile & Desktop Top Bar */}
-        <header className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-gray-800 px-3.5 sm:px-6 py-3 flex items-center justify-between sticky top-0 z-30">
+      <div className="flex-1 flex flex-col overflow-hidden w-full relative min-w-0">
+        {/* Mobile & Desktop Top Bar - PERMANENTLY STATIC PINNED TO TOP */}
+        <header className="sticky top-0 z-40 shrink-0 backdrop-blur-xl bg-white/90 dark:bg-slate-900/90 border-b border-gray-200/80 dark:border-gray-800/80 px-3.5 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between shadow-xs transition-colors duration-200">
+          {/* Subtle animated glowing gradient line at the bottom of the header */}
+          <div className="absolute bottom-0 left-0 right-0 h-[1.5px] bg-gradient-to-r from-blue-500/0 via-blue-500/50 to-purple-500/0 pointer-events-none" />
+
           <div className="flex items-center gap-2.5">
-            <button
+            <motion.button
+              whileHover={{ scale: 1.08 }}
+              whileTap={{ scale: 0.92 }}
               onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="p-2 -ml-1 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 transition"
+              className="p-2 -ml-1 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white rounded-xl hover:bg-gray-100 dark:hover:bg-slate-800 transition active:bg-gray-200"
               aria-label="Open Navigation Menu"
             >
-              <Menu className="w-6 h-6" />
-            </button>
+              <Menu className="w-5 h-5 sm:w-6 sm:h-6" />
+            </motion.button>
             <div className="flex items-center gap-2">
-              <span className="font-bold text-gray-900 dark:text-white text-base md:text-lg">
+              <span className="font-extrabold tracking-tight text-gray-900 dark:text-white text-base md:text-lg">
                 IUST CS
               </span>
-              <span className="hidden sm:inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300">
+              <motion.span
+                initial={{ scale: 0.9, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-xs"
+              >
                 {userRole}
-              </span>
+              </motion.span>
             </div>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
-            {/* Quick Dark Mode Toggle */}
-            <button
+            {/* Quick Dark Mode Toggle with Smooth 360 Spin Spring Animation */}
+            <motion.button
+              whileHover={{ scale: 1.1, rotate: 15 }}
+              whileTap={{ scale: 0.9, rotate: -25 }}
               onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-              className="p-2 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white rounded-lg transition"
+              className="p-2 text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white rounded-xl hover:bg-gray-100 dark:hover:bg-slate-800 transition flex items-center justify-center relative overflow-hidden"
               aria-label="Toggle Theme"
             >
-              {theme === "dark" ? (
-                <Sun className="w-5 h-5 text-amber-500" />
-              ) : (
-                <Moon className="w-5 h-5 text-slate-700" />
-              )}
-            </button>
+              <AnimatePresence mode="wait" initial={false}>
+                {theme === "dark" ? (
+                  <motion.div
+                    key="sun"
+                    initial={{ rotate: -90, scale: 0.5, opacity: 0 }}
+                    animate={{ rotate: 0, scale: 1, opacity: 1 }}
+                    exit={{ rotate: 90, scale: 0.5, opacity: 0 }}
+                    transition={{ duration: 0.25 }}
+                  >
+                    <Sun className="w-5 h-5 text-amber-500 drop-shadow-[0_0_8px_rgba(245,158,11,0.5)]" />
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key="moon"
+                    initial={{ rotate: 90, scale: 0.5, opacity: 0 }}
+                    animate={{ rotate: 0, scale: 1, opacity: 1 }}
+                    exit={{ rotate: -90, scale: 0.5, opacity: 0 }}
+                    transition={{ duration: 0.25 }}
+                  >
+                    <Moon className="w-5 h-5 text-indigo-600 drop-shadow-[0_0_8px_rgba(79,70,229,0.3)]" />
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </motion.button>
 
-            {/* Profile Avatar & Info Link directly to /profile */}
+            {/* Profile Avatar & Info Link directly to /profile with Glowing Active Ring */}
             <Link
               href="/profile"
-              className="flex items-center gap-2 p-1 rounded-full hover:ring-2 hover:ring-blue-500 transition"
+              className="flex items-center gap-2 group"
               title="Go to My Profile"
             >
-              <img
-                src={
-                  (session?.user as any)?.avatar ||
-                  `https://ui-avatars.com/api/?name=${encodeURIComponent(
-                    session?.user?.name || "User"
-                  )}&background=2563EB&color=fff`
-                }
-                alt={session?.user?.name || "User"}
-                className="w-8 h-8 rounded-full border border-gray-200 dark:border-gray-700 object-cover"
-              />
-              <span className="hidden md:inline-block text-xs font-semibold text-gray-800 dark:text-gray-200 max-w-[120px] truncate">
+              <motion.div
+                whileHover={{ scale: 1.08 }}
+                whileTap={{ scale: 0.94 }}
+                className="relative rounded-full ring-2 ring-transparent group-hover:ring-blue-500/60 transition-all duration-300"
+              >
+                <img
+                  src={
+                    (session?.user as any)?.avatar ||
+                    `https://ui-avatars.com/api/?name=${encodeURIComponent(
+                      session?.user?.name || "User"
+                    )}&background=2563EB&color=fff`
+                  }
+                  alt={session?.user?.name || "User"}
+                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-gray-200 dark:border-gray-700 object-cover shadow-sm"
+                />
+                <span className="w-2.5 h-2.5 bg-emerald-500 ring-2 ring-white dark:ring-slate-900 rounded-full absolute bottom-0 right-0 animate-pulse" />
+              </motion.div>
+              <span className="hidden md:inline-block text-xs font-bold text-gray-800 dark:text-gray-200 max-w-[120px] truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition">
                 {session?.user?.name}
               </span>
             </Link>
