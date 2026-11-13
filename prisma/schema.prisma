@@ -42,6 +42,7 @@ model User {
   timetableEntries   Timetable[]
   securityAlerts     SecurityAlert[]
   attendanceSessions AttendanceSession[] @relation("TeacherAttendanceSessions")
+  questions          Question[]
 
   @@index([email])
   @@index([role])
@@ -255,4 +256,30 @@ model AttendanceStats {
   @@unique([studentId, classId, month, year])
   @@index([studentId])
   @@index([classId])
+}
+
+// ============= QUESTION BANK =============
+
+model Question {
+  id         String   @id @default(cuid())
+  subject    String
+  courseName String   @default("MCA / MIT")
+  semester   Int      @default(1)
+  topic      String?
+  question   String   @db.Text
+  type       String   @default("Short Answer") // "Short Answer", "Long Answer", "MCQ", "Lab/Practical"
+  difficulty String   @default("Medium") // "Easy", "Medium", "Hard"
+  marks      Int?     @default(5)
+  options    String?  // JSON string or comma-separated options for MCQ
+  answer     String?  @db.Text // Solution hints / model answer
+  authorId   String
+  author     User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([subject])
+  @@index([courseName])
+  @@index([authorId])
+  @@index([semester])
 }

@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
-import { getTimeMinutes } from "@/lib/timetable";
+import { getTimeMinutes, formatTimeOnly } from "@/lib/timetable";
+
+export const dynamic = "force-dynamic";
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
@@ -38,13 +40,13 @@ export async function GET(_request: NextRequest) {
     const user = session?.user as { id?: string; role?: string } | undefined;
     const where: Record<string, unknown> = {};
 
-    if (!user?.id || !["TEACHER", "STUDENT"].includes(user.role || "")) {
+    if (!user?.id) {
       return NextResponse.json([]);
     }
 
     if (user.role === "TEACHER") {
       where.teacherId = user.id;
-    } else {
+    } else if (user.role === "STUDENT") {
       where.studentClasses = { some: { studentId: user.id } };
     }
 
@@ -81,10 +83,11 @@ export async function GET(_request: NextRequest) {
           dayOfWeek: slot.dayOfWeek,
           startTime: getNextOccurrence(slot.dayOfWeek, slot.startTime, now),
           endTime: slot.endTime,
+          timeString: `${formatTimeOnly(slot.startTime)} - ${formatTimeOnly(slot.endTime)}`,
         }))
       )
       .sort((a, b) => a.startTime.getTime() - b.startTime.getTime())
-      .slice(0, 1)
+      .slice(0, 3)
       .map((item) => ({
         ...item,
         startTime: item.startTime.toISOString(),

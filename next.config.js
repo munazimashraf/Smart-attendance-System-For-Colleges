@@ -23,6 +23,8 @@ const nextConfig = {
       { source: '/admin', destination: '/dashboard', permanent: false },
       { source: '/admin/courses', destination: '/hod/courses', permanent: false },
       { source: '/admin/timetable', destination: '/timetable', permanent: false },
+      { source: '/student/leave', destination: '/questions', permanent: false },
+      { source: '/teacher/leaves', destination: '/questions', permanent: false },
     ];
   },
   webpack: (config, { isServer }) => {

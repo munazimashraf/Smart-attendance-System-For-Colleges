@@ -23,6 +23,7 @@ import {
   Calendar,
   UserCheck,
   QrCode,
+  HelpCircle,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import toast from "react-hot-toast";
@@ -56,16 +57,17 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
         { label: "Student Approvals", href: "/hod/manage-users?tab=pending", icon: UserCheck },
         { label: "Student Registration QR", href: "/hod/manage-users?tab=qr", icon: QrCode },
         { label: "Manage Users", href: "/hod/manage-users", icon: Users },
+        { label: "Question Bank", href: "/questions", icon: HelpCircle },
         { label: "Courses & Subjects", href: "/hod/courses", icon: BookOpen },
         { label: "Manage Classes", href: "/hod/manage-classes", icon: BookOpen },
         { label: "Bulk Import", href: "/hod/bulk-import", icon: Upload },
         { label: "Attendance Reports", href: "/teacher/reports", icon: FileText },
-        { label: "Leave Requests", href: "/teacher/leaves", icon: FileText },
       ],
       ADMIN: [
         { label: "Student Approvals", href: "/hod/manage-users?tab=pending", icon: UserCheck },
         { label: "Student Registration QR", href: "/hod/manage-users?tab=qr", icon: QrCode },
         { label: "Manage Users & Allotments", href: "/hod/manage-users", icon: Users },
+        { label: "Question Bank", href: "/questions", icon: HelpCircle },
         { label: "Courses & Subjects", href: "/hod/courses", icon: BookOpen },
         { label: "Manage Classes", href: "/hod/manage-classes", icon: BookOpen },
         { label: "Add Class & Time Slot", href: "/hod/add-class", icon: BookOpen },
@@ -76,15 +78,15 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
       ],
       TEACHER: [
         { label: "Take Attendance", href: "/teacher/attendance", icon: Clock },
+        { label: "Question Bank", href: "/questions", icon: HelpCircle },
         { label: "Classes", href: "/teacher/classes", icon: BookOpen },
         { label: "Students", href: "/teacher/students", icon: Users },
         { label: "Reports", href: "/teacher/reports", icon: FileText },
-        { label: "Leave Requests", href: "/teacher/leaves", icon: FileText },
       ],
       STUDENT: [
         { label: "Scan Attendance", href: "/student/attendance", icon: Clock },
         { label: "My Classes & Allotment", href: "/student/classes", icon: BookOpen },
-        { label: "Leave Request", href: "/student/leave", icon: FileText },
+        { label: "Question Bank", href: "/questions", icon: HelpCircle },
       ],
     };
 
@@ -101,7 +103,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
       return [
         { label: "Home", href: "/dashboard", icon: Home },
         { label: "My Classes", href: "/student/classes", icon: BookOpen },
-        { label: "Timetable", href: "/timetable", icon: Calendar },
+        { label: "Questions", href: "/questions", icon: HelpCircle },
         { label: "Scan QR", href: "/student/attendance", icon: Clock },
         { label: "Profile", href: "/profile", icon: User },
       ];

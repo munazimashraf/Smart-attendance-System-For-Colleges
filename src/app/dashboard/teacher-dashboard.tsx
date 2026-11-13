@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import Link from "next/link";
-import { Clock, Users, AlertCircle, BookOpen, ArrowRight, UserPlus, FileText, QrCode } from "lucide-react";
+import { Clock, Users, BookOpen, ArrowRight, FileText, QrCode, HelpCircle } from "lucide-react";
 import axios from "axios";
 import { UpcomingClassBanner } from "@/components/upcoming-class-banner";
 import { getTimeMinutes } from "@/lib/timetable";
@@ -31,7 +31,7 @@ export default function TeacherDashboard() {
     myClassesCount: 0,
     totalStudents: 0,
     avgAttendance: "0%",
-    pendingLeaves: 0,
+    questionCount: 0,
   });
   const [classes, setClasses] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -65,12 +65,12 @@ export default function TeacherDashboard() {
     { label: "My Classes", value: stats.myClassesCount, icon: BookOpen, bg: "bg-blue-100 dark:bg-blue-900/30", text: "text-blue-700 dark:text-blue-400" },
     { label: "Total Students", value: stats.totalStudents, icon: Users, bg: "bg-green-100 dark:bg-green-900/30", text: "text-green-700 dark:text-green-400" },
     { label: "Avg Attendance", value: stats.avgAttendance, icon: Clock, bg: "bg-purple-100 dark:bg-purple-900/30", text: "text-purple-700 dark:text-purple-400" },
-    { label: "Pending Leaves", value: stats.pendingLeaves, icon: AlertCircle, bg: "bg-orange-100 dark:bg-orange-900/30", text: "text-orange-700 dark:text-orange-400" },
+    { label: "Question Bank", value: stats.questionCount || "Active", icon: HelpCircle, bg: "bg-indigo-100 dark:bg-indigo-900/30", text: "text-indigo-700 dark:text-indigo-400" },
   ];
 
   const quickActions = [
     { label: "Take Attendance", description: "Activate classroom QR", href: "/teacher/attendance", icon: QrCode, gradient: "from-blue-600 to-indigo-600" },
-    { label: "Register Student", description: "Add a new student", href: "/teacher/register", icon: UserPlus, gradient: "from-emerald-600 to-teal-600" },
+    { label: "Question Bank", description: "Add & manage questions", href: "/questions", icon: HelpCircle, gradient: "from-indigo-600 to-purple-600" },
     { label: "Student List", description: "View enrolled students", href: "/teacher/students", icon: Users, gradient: "from-purple-600 to-pink-600" },
     { label: "View Reports", description: "Attendance reports", href: "/teacher/reports", icon: FileText, gradient: "from-orange-500 to-amber-600" },
   ];

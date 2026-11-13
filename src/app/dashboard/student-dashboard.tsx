@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import Link from "next/link";
-import { BookOpen, Clock, AlertCircle, FileText, Calendar, MapPin } from "lucide-react";
+import { BookOpen, Clock, AlertCircle, Calendar, MapPin, HelpCircle } from "lucide-react";
 import axios from "axios";
 import { UpcomingClassBanner } from "@/components/upcoming-class-banner";
 import { OFFICIAL_TIMETABLE } from "@/lib/timetable-data";
@@ -81,15 +81,15 @@ export default function StudentDashboard() {
 
       {/* Quick Actions */}
       <div className="grid grid-cols-2 gap-3">
-        <Link href="/student/leave">
+        <Link href="/questions">
           <motion.div
             whileHover={{ scale: 1.03 }}
             whileTap={{ scale: 0.97 }}
             className="bg-white dark:bg-slate-900 rounded-xl shadow-sm p-4 sm:p-5 cursor-pointer hover:shadow-lg transition border border-gray-100 dark:border-gray-800"
           >
-            <FileText className="w-7 h-7 sm:w-8 sm:h-8 text-blue-600 mb-2 sm:mb-3" />
-            <h4 className="font-bold text-sm sm:text-base text-gray-900 dark:text-white">Request Leave</h4>
-            <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-1 hidden sm:block">Submit your leave request</p>
+            <HelpCircle className="w-7 h-7 sm:w-8 sm:h-8 text-indigo-600 mb-2 sm:mb-3" />
+            <h4 className="font-bold text-sm sm:text-base text-gray-900 dark:text-white">Question Bank</h4>
+            <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-1 hidden sm:block">Exam & practice questions</p>
           </motion.div>
         </Link>
 

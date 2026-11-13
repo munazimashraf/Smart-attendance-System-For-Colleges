@@ -78,7 +78,7 @@ export async function GET(_request: NextRequest) {
 
     if (userRole === "TEACHER") {
       // Teacher sees stats for their assigned classes using fast aggregation
-      const [myClasses, totalAttendance, presentAttendance, pendingLeaves] = await Promise.all([
+      const [myClasses, totalAttendance, presentAttendance, totalQuestions] = await Promise.all([
         prisma.class.findMany({
           where: { teacherId: userId },
           select: {
@@ -92,20 +92,7 @@ export async function GET(_request: NextRequest) {
         prisma.attendance.count({
           where: { class: { teacherId: userId }, status: "PRESENT" },
         }),
-        prisma.leave.count({
-          where: {
-            status: "PENDING",
-            student: {
-              studentClasses: {
-                some: {
-                  class: {
-                    teacherId: userId,
-                  },
-                },
-              },
-            },
-          },
-        }),
+        prisma.question.count(),
       ]);
 
       const totalStudents = myClasses.reduce(
@@ -122,7 +109,8 @@ export async function GET(_request: NextRequest) {
         myClassesCount: myClasses.length,
         totalStudents,
         avgAttendance: `${avgAttendance}%`,
-        pendingLeaves,
+        questionCount: totalQuestions,
+        pendingLeaves: 0,
       });
     }
 
