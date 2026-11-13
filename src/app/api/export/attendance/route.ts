@@ -198,17 +198,20 @@ function generatePDF(data: any[]) {
   const pageHeight = doc.internal.pageSize.getHeight();
   let yPosition = 15;
 
+  // Header Title
   doc.setFontSize(15);
   doc.setFont("helvetica", "bold");
+  doc.setTextColor(30, 41, 59);
   doc.text("Attendance Report", pageWidth / 2, yPosition, { align: "center" });
 
   yPosition += 7;
-  doc.setFontSize(11);
+  doc.setFontSize(10.5);
   doc.setFont("helvetica", "normal");
+  doc.setTextColor(71, 85, 105);
   doc.text("Islamic University of Science and Technology - Department of Computer Science", pageWidth / 2, yPosition, { align: "center" });
 
   yPosition += 7;
-  doc.setFontSize(9);
+  doc.setFontSize(8.5);
   doc.text(`Generated on: ${new Date().toLocaleDateString("en-IN")}`, 14, yPosition);
   doc.text(`Total Records: ${data.length}`, pageWidth - 14, yPosition, { align: "right" });
 
@@ -226,32 +229,35 @@ function generatePDF(data: any[]) {
     "Method",
   ];
 
-  const colWidths = [24, 42, 28, 30, 16, 40, 26, 22, 20];
-  const cellHeight = 7;
+  const colWidths = [26, 42, 28, 30, 16, 42, 26, 22, 20];
+  const totalWidth = colWidths.reduce((a, b) => a + b, 0);
+  const cellHeight = 8;
   const startX = 14;
 
   const drawHeader = (y: number) => {
-    doc.setFont("helvetica", "bold");
+    // Header background (single rectangle)
     doc.setFillColor(37, 99, 235);
-    doc.setTextColor(255, 255, 255);
-    doc.setFontSize(8);
+    doc.rect(startX, y, totalWidth, cellHeight, "F");
 
-    let hX = startX;
+    // Header text
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8.5);
+    doc.setTextColor(255, 255, 255);
+
+    let currentX = startX;
     columns.forEach((col, idx) => {
-      const width = colWidths[idx];
-      doc.rect(hX, y, width, cellHeight, "F");
-      doc.text(col, hX + 2, y + 4.8);
-      hX += width;
+      doc.text(col, currentX + 3, y + 5.2);
+      currentX += colWidths[idx];
     });
-    doc.setTextColor(0, 0, 0);
-    doc.setFont("helvetica", "normal");
   };
 
   drawHeader(yPosition);
   yPosition += cellHeight;
 
   if (data.length === 0) {
+    doc.setFont("helvetica", "normal");
     doc.setFontSize(10);
+    doc.setTextColor(100, 116, 139);
     doc.text("No attendance records found for the selected criteria.", 14, yPosition + 10);
   } else {
     data.forEach((item, rowIdx) => {
@@ -261,6 +267,16 @@ function generatePDF(data: any[]) {
         drawHeader(yPosition);
         yPosition += cellHeight;
       }
+
+      // Alternating row background
+      if (rowIdx % 2 === 0) {
+        doc.setFillColor(248, 250, 252);
+        doc.rect(startX, yPosition, totalWidth, cellHeight, "F");
+      }
+
+      // Row bottom border
+      doc.setDrawColor(226, 232, 240);
+      doc.line(startX, yPosition + cellHeight, startX + totalWidth, yPosition + cellHeight);
 
       const rowData = [
         String(item.Date || "-"),
@@ -274,20 +290,28 @@ function generatePDF(data: any[]) {
         String(item.Method || "-"),
       ];
 
-      if (rowIdx % 2 === 0) {
-        doc.setFillColor(243, 244, 246);
-      } else {
-        doc.setFillColor(255, 255, 255);
-      }
+      let cX = startX;
+      rowData.forEach((val, idx) => {
+        // Vertical divider line
+        doc.line(cX + colWidths[idx], yPosition, cX + colWidths[idx], yPosition + cellHeight);
 
-      let currentX = startX;
-      rowData.forEach((val, colIdx) => {
-        const width = colWidths[colIdx];
-        doc.rect(currentX, yPosition, width, cellHeight, "F");
-        doc.setFontSize(7.5);
-        const textToDraw = doc.splitTextToSize(val, width - 3)[0] || "";
-        doc.text(textToDraw, currentX + 2, yPosition + 4.8);
-        currentX += width;
+        // Text styling
+        if (idx === 7 && val === "PRESENT") {
+          doc.setTextColor(16, 185, 129); // Emerald Green
+          doc.setFont("helvetica", "bold");
+        } else if (idx === 7 && val === "ABSENT") {
+          doc.setTextColor(239, 68, 68); // Red
+          doc.setFont("helvetica", "bold");
+        } else {
+          doc.setTextColor(30, 41, 59); // Slate 800
+          doc.setFont("helvetica", "normal");
+        }
+
+        doc.setFontSize(8);
+        const maxW = colWidths[idx] - 4;
+        const textToDraw = doc.splitTextToSize(val, maxW)[0] || "";
+        doc.text(textToDraw, cX + 2.5, yPosition + 5.2);
+        cX += colWidths[idx];
       });
 
       yPosition += cellHeight;

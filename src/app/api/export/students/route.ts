@@ -138,76 +138,105 @@ function generatePDF(data: any[]) {
   let yPosition = 15;
 
   // Title
-  doc.setFontSize(16);
+  doc.setFontSize(15);
   doc.setFont("helvetica", "bold");
+  doc.setTextColor(30, 41, 59);
   doc.text("Student List Report", pageWidth / 2, yPosition, { align: "center" });
 
-  yPosition += 10;
-  doc.setFontSize(10);
+  yPosition += 7;
+  doc.setFontSize(10.5);
   doc.setFont("helvetica", "normal");
-  doc.text(`Generated on: ${new Date().toLocaleDateString()}`, 15, yPosition);
+  doc.setTextColor(71, 85, 105);
+  doc.text("Islamic University of Science and Technology - Department of Computer Science", pageWidth / 2, yPosition, { align: "center" });
 
-  yPosition += 10;
+  yPosition += 7;
+  doc.setFontSize(8.5);
+  doc.text(`Generated on: ${new Date().toLocaleDateString("en-IN")}`, 14, yPosition);
+  doc.text(`Total Students: ${data.length}`, pageWidth - 14, yPosition, { align: "right" });
 
-  // Table data
+  yPosition += 6;
+
   const columns = [
     "First Name",
     "Last Name",
     "Email",
-    "Reg. Number",
+    "Roll No",
     "Department",
     "Sem",
     "Classes",
-    "Joined",
+    "Joined Date",
     "Status",
   ];
 
-  const rows = data.map((item) => [
-    item["First Name"],
-    item["Last Name"],
-    item.Email,
-    item["Registration Number"],
-    item.Department,
-    item.Semester,
-    item.Classes,
-    item["Joined Date"],
-    item.Status,
-  ]);
+  const colWidths = [26, 26, 48, 28, 28, 16, 44, 26, 20];
+  const totalWidth = colWidths.reduce((a, b) => a + b, 0);
+  const cellHeight = 8;
+  const startX = 14;
 
-  // Simple table
-  const cellWidth = (pageWidth - 20) / columns.length;
-  const cellHeight = 7;
+  const drawHeader = (y: number) => {
+    doc.setFillColor(37, 99, 235);
+    doc.rect(startX, y, totalWidth, cellHeight, "F");
 
-  // Header
-  doc.setFont("helvetica", "bold");
-  doc.setFillColor(79, 70, 229);
-  doc.setTextColor(255, 255, 255);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8.5);
+    doc.setTextColor(255, 255, 255);
 
-  columns.forEach((col, idx) => {
-    doc.rect(15 + idx * cellWidth, yPosition, cellWidth, cellHeight, "F");
-    doc.text(col, 15 + idx * cellWidth + 1, yPosition + 5, { maxWidth: cellWidth - 2 });
-  });
+    let currentX = startX;
+    columns.forEach((col, idx) => {
+      doc.text(col, currentX + 3, y + 5.2);
+      currentX += colWidths[idx];
+    });
+  };
 
+  drawHeader(yPosition);
   yPosition += cellHeight;
-  doc.setTextColor(0, 0, 0);
 
-  // Rows
-  rows.forEach((row, rowIdx) => {
-    if (yPosition + cellHeight > pageHeight - 10) {
+  data.forEach((item, rowIdx) => {
+    if (yPosition + cellHeight > pageHeight - 12) {
       doc.addPage();
       yPosition = 15;
+      drawHeader(yPosition);
+      yPosition += cellHeight;
     }
 
-    row.forEach((cell, colIdx) => {
-      if (rowIdx % 2 === 0) {
-        doc.setFillColor(240, 240, 240);
+    if (rowIdx % 2 === 0) {
+      doc.setFillColor(248, 250, 252);
+      doc.rect(startX, yPosition, totalWidth, cellHeight, "F");
+    }
+
+    doc.setDrawColor(226, 232, 240);
+    doc.line(startX, yPosition + cellHeight, startX + totalWidth, yPosition + cellHeight);
+
+    const rowData = [
+      String(item["First Name"] || "-"),
+      String(item["Last Name"] || "-"),
+      String(item.Email || "-"),
+      String(item["Registration Number"] || "-"),
+      String(item.Department || "-"),
+      String(item.Semester || "-"),
+      String(item.Classes || "-"),
+      String(item["Joined Date"] || "-"),
+      String(item.Status || "-"),
+    ];
+
+    let cX = startX;
+    rowData.forEach((val, idx) => {
+      doc.line(cX + colWidths[idx], yPosition, cX + colWidths[idx], yPosition + cellHeight);
+
+      if (idx === 8 && val === "Active") {
+        doc.setTextColor(16, 185, 129);
+        doc.setFont("helvetica", "bold");
+      } else {
+        doc.setTextColor(30, 41, 59);
+        doc.setFont("helvetica", "normal");
       }
-      doc.rect(15 + colIdx * cellWidth, yPosition, cellWidth, cellHeight, "F");
+
       doc.setFontSize(8);
-      doc.text(String(cell).substring(0, 15), 15 + colIdx * cellWidth + 1, yPosition + 5, {
-        maxWidth: cellWidth - 2,
-      });
+      const textToDraw = doc.splitTextToSize(val, colWidths[idx] - 4)[0] || "";
+      doc.text(textToDraw, cX + 2.5, yPosition + 5.2);
+      cX += colWidths[idx];
     });
+
     yPosition += cellHeight;
   });
 
