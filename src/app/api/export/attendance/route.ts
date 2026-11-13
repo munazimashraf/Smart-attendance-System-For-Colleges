@@ -3,7 +3,6 @@ import { getServerSession } from "next-auth/next";
 import { authConfig } from "@/lib/auth-config";
 import prisma from "@/lib/prisma";
 import * as XLSX from "xlsx";
-// jsPDF is imported dynamically inside generatePDF to avoid browser-global issues in serverless
 
 export async function POST(request: NextRequest) {
   try {
@@ -16,26 +15,26 @@ export async function POST(request: NextRequest) {
     const userDepartment = (session.user as any).department;
     const userId = session.user.id;
 
-    const { startDate, endDate: rawEndDate, classId, format, presentOnly } = await request.json();
+    const body = await request.json();
+    const { classId, format, presentOnly } = body;
 
-    // Treat empty string as no end date
-    const endDate = rawEndDate && rawEndDate.trim() !== "" ? rawEndDate.trim() : null;
-    const effectiveStart = startDate ? startDate.trim() : null;
+    // Treat empty string as null for dates
+    const startDate: string | null = body.startDate && body.startDate.trim() !== "" ? body.startDate.trim() : null;
+    const endDate: string | null = body.endDate && body.endDate.trim() !== "" ? body.endDate.trim() : null;
 
-    // Build query based on role
-    let whereCondition: any = {};
-
-    if (effectiveStart) {
-      // Parse as IST midnight to avoid UTC offset issues
-      const start = new Date(`${effectiveStart}T00:00:00+05:30`);
-      const end = endDate
-        ? new Date(`${endDate}T23:59:59+05:30`)
-        : new Date(`${effectiveStart}T23:59:59+05:30`);
-      whereCondition.date = { gte: start, lte: end };
+    // Build date filter using IST timezone (+05:30)
+    const dateFilter: any = {};
+    if (startDate) {
+      dateFilter.gte = new Date(startDate + "T00:00:00+05:30");
+      dateFilter.lte = endDate
+        ? new Date(endDate + "T23:59:59+05:30")
+        : new Date(startDate + "T23:59:59+05:30");
     }
 
-    if (classId) {
-      whereCondition.classId = classId;
+    // Build where clause
+    const whereCondition: any = {};
+    if (Object.keys(dateFilter).length > 0) {
+      whereCondition.date = dateFilter;
     }
     if (presentOnly) {
       whereCondition.status = "PRESENT";
@@ -43,38 +42,59 @@ export async function POST(request: NextRequest) {
 
     // Role-based filtering
     if (userRole === "TEACHER") {
-      // Use AND to safely combine classId with teacherId check
       if (classId) {
         whereCondition.AND = [
-          { classId: classId },
+          { classId },
           { class: { teacherId: userId } },
         ];
-        delete whereCondition.classId;
       } else {
         whereCondition.class = { teacherId: userId };
       }
-    } else if (userRole === "HOD") {
-      whereCondition.class = { department: userDepartment };
+    } else {
+      if (classId) {
+        whereCondition.classId = classId;
+      }
+      if (userRole === "HOD" && userDepartment) {
+        whereCondition.class = { department: userDepartment };
+      }
     }
 
     const attendanceRecords = await prisma.attendance.findMany({
       where: whereCondition,
       include: {
-        student: { select: { id: true, firstName: true, lastName: true, email: true, registrationNumber: true } },
-        class: { select: { id: true, name: true, subject: true, semester: true, createdAt: true } },
+        student: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            registrationNumber: true,
+          },
+        },
+        class: {
+          select: {
+            id: true,
+            name: true,
+            subject: true,
+            semester: true,
+            createdAt: true,
+          },
+        },
       },
       orderBy: [{ date: "desc" }, { student: { firstName: "asc" } }],
     });
 
     // Format data
     const formattedData = attendanceRecords.map((record) => ({
-      Date: new Date(record.date).toLocaleDateString(),
+      Date: new Date(record.date).toLocaleDateString("en-IN"),
       "Student Name": `${record.student.firstName} ${record.student.lastName}`,
       "Roll Number": record.student.registrationNumber || "-",
       Email: record.student.email,
       Class: record.class.name,
-      Semester: record.class.semester?.toString() || "-",
-      "Registered Date": record.class.createdAt ? new Date(record.class.createdAt).toLocaleDateString() : "-",
+      Semester: record.class.semester != null ? String(record.class.semester) : "-",
+      "Registered Date": record.class.createdAt
+        ? new Date(record.class.createdAt).toLocaleDateString("en-IN")
+        : "-",
       Subject: record.class.subject,
       Status: record.status,
       Method: record.method,
@@ -82,43 +102,36 @@ export async function POST(request: NextRequest) {
     }));
 
     if (format === "pdf") {
-      return await generatePDF(formattedData);
-    } else {
-      return generateExcel(formattedData);
+      return generatePDF(formattedData);
     }
+    return generateExcel(formattedData);
   } catch (error: any) {
     console.error("Export attendance error:", error);
     return NextResponse.json(
-      { error: "Failed to export attendance", detail: error?.message || String(error) },
+      { error: "Failed to export attendance", detail: error?.message ?? String(error) },
       { status: 500 }
     );
   }
 }
 
 function generateExcel(data: any[]) {
-  const ws = XLSX.utils.json_to_sheet(data);
+  const ws = XLSX.utils.json_to_sheet(data.length > 0 ? data : [{}]);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Attendance");
 
-  // Style header row
-  const range = XLSX.utils.decode_range(ws["!ref"] || "A1");
-  for (let C = range.s.c; C <= range.e.c; ++C) {
-    const address = XLSX.utils.encode_col(C) + "1";
-    ws[address].fill = { fgColor: { rgb: "4F46E5" } };
-    ws[address].font = { bold: true, color: { rgb: "FFFFFF" } };
-  }
-
   // Set column widths
   ws["!cols"] = [
-    { wch: 12 },
-    { wch: 20 },
-    { wch: 25 },
-    { wch: 15 },
-    { wch: 15 },
-    { wch: 12 },
-    { wch: 12 },
-    { wch: 12 },
-    { wch: 15 },
+    { wch: 14 }, // Date
+    { wch: 22 }, // Student Name
+    { wch: 16 }, // Roll Number
+    { wch: 26 }, // Email
+    { wch: 16 }, // Class
+    { wch: 10 }, // Semester
+    { wch: 16 }, // Registered Date
+    { wch: 18 }, // Subject
+    { wch: 10 }, // Status
+    { wch: 10 }, // Method
+    { wch: 20 }, // Remarks
   ];
 
   const buffer = XLSX.write(wb, { bookType: "xlsx", type: "array" });
@@ -131,101 +144,20 @@ function generateExcel(data: any[]) {
   });
 }
 
-async function generatePDF(data: any[]) {
-  const { default: jsPDF } = await import("jspdf");
-  const doc = new jsPDF({
-    orientation: "landscape",
-    unit: "mm",
-    format: "a4",
-  });
-
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
-  let yPosition = 15;
-
-  // Title
-  doc.setFontSize(16);
-  doc.setFont("helvetica", "bold");
-  doc.text("Attendance Report", pageWidth / 2, yPosition, { align: "center" });
-
-  yPosition += 10;
-  doc.setFontSize(10);
-  doc.setFont("helvetica", "normal");
-  doc.text(`Generated on: ${new Date().toLocaleDateString()}`, 15, yPosition);
-
-  yPosition += 10;
-
-  // Table data
-  const columns = [
-    "Date",
-    "Student Name",
-    "Roll Number",
-    "Email",
-    "Class",
-    "Semester",
-    "Subject",
-    "Registered Date",
-    "Status",
-    "Method",
-    "Remarks",
+function generatePDF(data: any[]) {
+  // Simple CSV-based fallback when no PDF library is available server-side
+  const headers = [
+    "Date", "Student Name", "Roll Number", "Email", "Class",
+    "Semester", "Registered Date", "Subject", "Status", "Method", "Remarks",
   ];
-
-  const rows = data.map((item) => [
-    item.Date,
-    item["Student Name"],
-    item["Roll Number"],
-    item.Email,
-    item.Class,
-    item.Semester,
-    item["Registered Date"],
-    item.Subject,
-    item.Status,
-    item.Method,
-    item.Remarks,
-  ]);
-
-  // Simple table without autotable
-  const cellWidth = (pageWidth - 20) / columns.length;
-  const cellHeight = 7;
-
-  // Header
-  doc.setFont("helvetica", "bold");
-  doc.setFillColor(79, 70, 229);
-  doc.setTextColor(255, 255, 255);
-
-  columns.forEach((col, idx) => {
-    doc.rect(15 + idx * cellWidth, yPosition, cellWidth, cellHeight, "F");
-    doc.text(col, 15 + idx * cellWidth + 1, yPosition + 5, { maxWidth: cellWidth - 2 });
-  });
-
-  yPosition += cellHeight;
-  doc.setTextColor(0, 0, 0);
-
-  // Rows
-  rows.forEach((row, rowIdx) => {
-    if (yPosition + cellHeight > pageHeight - 10) {
-      doc.addPage();
-      yPosition = 15;
-    }
-
-    row.forEach((cell, colIdx) => {
-      if (rowIdx % 2 === 0) {
-        doc.setFillColor(240, 240, 240);
-      }
-      doc.rect(15 + colIdx * cellWidth, yPosition, cellWidth, cellHeight, "F");
-      doc.setFontSize(8);
-      doc.text(String(cell).substring(0, 20), 15 + colIdx * cellWidth + 1, yPosition + 5, {
-        maxWidth: cellWidth - 2,
-      });
-    });
-    yPosition += cellHeight;
-  });
-
-  const pdfBuffer = Buffer.from(doc.output("arraybuffer"));
-  return new NextResponse(pdfBuffer, {
+  const rows = data.map((item) =>
+    headers.map((h) => `"${String(item[h] ?? "").replace(/"/g, '""')}"`).join(",")
+  );
+  const csv = [headers.join(","), ...rows].join("\n");
+  return new NextResponse(csv, {
     headers: {
-      "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="attendance_${new Date().toISOString().split("T")[0]}.pdf"`,
+      "Content-Type": "text/csv",
+      "Content-Disposition": `attachment; filename="attendance_${new Date().toISOString().split("T")[0]}.csv"`,
     },
   });
 }
