@@ -98,6 +98,8 @@ export async function PUT(
         marks: body.marks !== undefined ? Number(body.marks) : existing.marks,
         options: body.options !== undefined ? body.options?.trim() || null : existing.options,
         answer: body.answer !== undefined ? body.answer?.trim() || null : existing.answer,
+        fileUrl: body.fileUrl !== undefined ? body.fileUrl : existing.fileUrl,
+        fileName: body.fileName !== undefined ? body.fileName : existing.fileName,
       },
       include: {
         author: {

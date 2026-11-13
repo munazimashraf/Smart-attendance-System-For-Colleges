@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import DashboardLayout from "@/components/layout/dashboard-layout";
 import { motion } from "framer-motion";
 import { Users, Search } from "lucide-react";
-import { classesApi } from "@/lib/api";
+import axios from "axios";
 import toast from "react-hot-toast";
 
 interface Student {
@@ -13,6 +13,7 @@ interface Student {
   email: string;
   avatar?: string;
   rollNumber?: string;
+  classes?: { id: string; name: string; subject: string; section: string }[];
 }
 
 export default function TeacherStudentsPage() {
@@ -27,26 +28,8 @@ export default function TeacherStudentsPage() {
   const fetchStudents = async () => {
     try {
       setLoading(true);
-      // Fetch all classes and get students from them
-      const classes = await classesApi.getAll();
-      const allStudents: Student[] = [];
-      const seenIds = new Set<string>();
-
-      for (const cls of classes) {
-        try {
-          const classStudents = await classesApi.getStudents(cls.id);
-          for (const s of classStudents) {
-            if (!seenIds.has(s.id)) {
-              seenIds.add(s.id);
-              allStudents.push(s);
-            }
-          }
-        } catch {
-          // Class may have no students, skip
-        }
-      }
-
-      setStudents(allStudents);
+      const res = await axios.get("/api/teacher/students");
+      setStudents(res.data.students || []);
     } catch (error) {
       console.error("Failed to fetch students:", error);
       toast.error("Failed to load students");
@@ -133,9 +116,25 @@ export default function TeacherStudentsPage() {
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-gray-500 dark:text-gray-400 truncate mt-0.5">
-                        {student.email}
-                      </p>
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mt-0.5">
+                        <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
+                          {student.email}
+                        </p>
+                        {student.classes && student.classes.length > 0 && (
+                          <div className="flex flex-wrap gap-1 mt-0.5 sm:mt-0">
+                            {student.classes.slice(0, 2).map((c, i) => (
+                              <span key={i} className="text-[10px] px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 font-semibold">
+                                {c.subject}
+                              </span>
+                            ))}
+                            {student.classes.length > 2 && (
+                              <span className="text-[10px] text-gray-400 font-bold">
+                                +{student.classes.length - 2} more
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </button>
                 ))}

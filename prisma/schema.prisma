@@ -272,6 +272,8 @@ model Question {
   marks      Int?     @default(5)
   options    String?  // JSON string or comma-separated options for MCQ
   answer     String?  @db.Text // Solution hints / model answer
+  fileUrl    String?  @db.Text // PDF or document attachment URL / base64
+  fileName   String?  // e.g. "Question_Paper_2024.pdf"
   authorId   String
   author     User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
 

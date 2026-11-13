@@ -21,6 +21,9 @@ import {
   Filter,
   Eye,
   EyeOff,
+  FileText,
+  UploadCloud,
+  Download,
 } from "lucide-react";
 import axios from "axios";
 import toast from "react-hot-toast";
@@ -45,6 +48,8 @@ interface Question {
   marks?: number | null;
   options?: string | null;
   answer?: string | null;
+  fileUrl?: string | null;
+  fileName?: string | null;
   authorId: string;
   author: Author;
   createdAt: string;
@@ -73,6 +78,7 @@ function QuestionBankContent() {
   const [showModal, setShowModal] = useState(false);
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [pdfUploading, setPdfUploading] = useState(false);
 
   const [form, setForm] = useState({
     subject: "",
@@ -85,7 +91,46 @@ function QuestionBankContent() {
     marks: 5,
     options: "",
     answer: "",
+    fileUrl: "",
+    fileName: "",
   });
+
+  const handlePdfFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
+      toast.error("Please upload a PDF file (.pdf)");
+      return;
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("PDF size should be under 10MB");
+      return;
+    }
+
+    setPdfUploading(true);
+    const reader = new FileReader();
+    reader.onload = () => {
+      const base64Data = reader.result as string;
+      setForm((prev) => ({
+        ...prev,
+        fileUrl: base64Data,
+        fileName: file.name,
+      }));
+      setPdfUploading(false);
+      toast.success(`Attached "${file.name}"`);
+    };
+    reader.onerror = () => {
+      toast.error("Failed to read PDF file");
+      setPdfUploading(false);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleRemovePdf = () => {
+    setForm((prev) => ({ ...prev, fileUrl: "", fileName: "" }));
+  };
 
   useEffect(() => {
     fetchQuestions();
@@ -138,6 +183,8 @@ function QuestionBankContent() {
       marks: 5,
       options: "",
       answer: "",
+      fileUrl: "",
+      fileName: "",
     });
     setShowModal(true);
   };
@@ -155,6 +202,8 @@ function QuestionBankContent() {
       marks: q.marks || 5,
       options: q.options || "",
       answer: q.answer || "",
+      fileUrl: q.fileUrl || "",
+      fileName: q.fileName || "",
     });
     setShowModal(true);
   };
@@ -503,6 +552,23 @@ function QuestionBankContent() {
                       </div>
                     )}
 
+                    {/* Attached PDF Download */}
+                    {q.fileUrl && (
+                      <div className="pt-2">
+                        <a
+                          href={q.fileUrl}
+                          download={q.fileName || "Question_Document.pdf"}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-red-50 hover:bg-red-100 dark:bg-red-950/40 dark:hover:bg-red-950/60 text-red-700 dark:text-red-300 border border-red-200/80 dark:border-red-900/60 text-xs font-bold transition shadow-sm"
+                        >
+                          <FileText className="w-4 h-4 text-red-600 dark:text-red-400" />
+                          <span>Attached PDF: {q.fileName || "Download Question Document"}</span>
+                          <Download className="w-3.5 h-3.5 opacity-70" />
+                        </a>
+                      </div>
+                    )}
+
                     {/* Footer Info: Author & Date */}
                     <div className="flex items-center justify-between text-[11px] text-gray-400 pt-2 border-t border-gray-50 dark:border-gray-800/60">
                       <span>
@@ -678,6 +744,46 @@ function QuestionBankContent() {
                       placeholder="Provide answer key, step-by-step solution, or hints for students..."
                       className="w-full p-3.5 text-sm border border-gray-200 dark:border-gray-700 rounded-xl dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
                     />
+                  </div>
+
+                  {/* PDF Attachment Section */}
+                  <div className="bg-gray-50 dark:bg-slate-800/50 p-4 rounded-2xl border border-gray-200/70 dark:border-gray-700/60 space-y-2">
+                    <label className="block text-xs font-bold text-gray-700 dark:text-gray-300">
+                      Attach Question Paper / Assignment (PDF)
+                    </label>
+                    <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                      Upload a question paper, syllabus, or problem sheet PDF (up to 10MB).
+                    </p>
+
+                    {form.fileUrl ? (
+                      <div className="flex items-center justify-between p-3 bg-red-50 dark:bg-red-950/40 border border-red-200/80 dark:border-red-900/50 rounded-xl">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <FileText className="w-5 h-5 text-red-600 dark:text-red-400 flex-shrink-0" />
+                          <span className="text-xs font-bold text-red-900 dark:text-red-200 truncate">
+                            {form.fileName || "Attached_Document.pdf"}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleRemovePdf}
+                          className="text-xs font-bold text-red-600 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300 px-2 py-1 rounded transition"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ) : (
+                      <label className="flex items-center justify-center gap-2 p-3.5 border-2 border-dashed border-gray-300 dark:border-gray-700 hover:border-blue-500 dark:hover:border-blue-400 rounded-xl cursor-pointer text-xs font-semibold text-gray-600 dark:text-gray-300 bg-white dark:bg-slate-800 transition">
+                        <UploadCloud className="w-4 h-4 text-blue-600" />
+                        <span>{pdfUploading ? "Processing PDF..." : "Click to attach Question PDF"}</span>
+                        <input
+                          type="file"
+                          accept="application/pdf"
+                          disabled={pdfUploading}
+                          onChange={handlePdfFileChange}
+                          className="hidden"
+                        />
+                      </label>
+                    )}
                   </div>
 
                   {/* Modal Footer */}

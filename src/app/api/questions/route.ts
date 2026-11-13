@@ -121,6 +121,8 @@ export async function POST(request: NextRequest) {
       marks = 5,
       options,
       answer,
+      fileUrl,
+      fileName,
     } = body;
 
     if (!subject || !subject.trim()) {
@@ -143,6 +145,8 @@ export async function POST(request: NextRequest) {
         marks: Number(marks) || 5,
         options: options?.trim() || null,
         answer: answer?.trim() || null,
+        fileUrl: fileUrl || null,
+        fileName: fileName?.trim() || null,
         authorId: user.id,
       },
       include: {
