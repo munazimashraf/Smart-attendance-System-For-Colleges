@@ -23,11 +23,18 @@ export async function POST(request: NextRequest) {
 
     if (startDate || endDate) {
       whereCondition.date = {};
-      if (startDate) whereCondition.date.gte = new Date(startDate);
+      if (startDate) {
+        // Parse date as local IST midnight to avoid UTC offset issues
+        const start = new Date(startDate + "T00:00:00+05:30");
+        whereCondition.date.gte = start;
+      }
       if (endDate) {
-        const end = new Date(endDate);
-        end.setDate(end.getDate() + 1);
-        whereCondition.date.lt = end;
+        const end = new Date(endDate + "T23:59:59+05:30");
+        whereCondition.date.lte = end;
+      } else if (startDate) {
+        // No end date — fetch only the single start date
+        const end = new Date(startDate + "T23:59:59+05:30");
+        whereCondition.date.lte = end;
       }
     }
 
@@ -38,11 +45,11 @@ export async function POST(request: NextRequest) {
       whereCondition.status = "PRESENT";
     }
 
-    // Role-based filtering
+    // Role-based filtering — merge into existing class condition if any
     if (userRole === "TEACHER") {
-      whereCondition.class = { teacherId: userId };
+      whereCondition.class = { ...(whereCondition.class || {}), teacherId: userId };
     } else if (userRole === "HOD") {
-      whereCondition.class = { department: userDepartment };
+      whereCondition.class = { ...(whereCondition.class || {}), department: userDepartment };
     }
 
     const attendanceRecords = await prisma.attendance.findMany({
