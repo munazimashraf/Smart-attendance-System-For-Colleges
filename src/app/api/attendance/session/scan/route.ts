@@ -29,12 +29,13 @@ export async function POST(request: NextRequest) {
       }, { status: 400 });
     }
 
-    // 2. Fetch student from database by Roll Number (registrationNumber)
+    // 2. Fetch student from database by Roll Number (registrationNumber) using index
     let student = await prisma.user.findFirst({
       where: {
         OR: [
           { registrationNumber: cleanRollNo },
-          { registrationNumber: { equals: cleanRollNo, mode: "insensitive" } },
+          { registrationNumber: cleanRollNo.toUpperCase() },
+          { registrationNumber: cleanRollNo.toLowerCase() },
         ],
       },
       select: {

@@ -5,7 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useSession, signOut } from "next-auth/react";
 import { usePathname } from "next/navigation";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import {
   Menu,
   X,
@@ -15,10 +15,11 @@ import {
   LogOut,
   Sun,
   Moon,
-  Bell,
   Clock,
   BookOpen,
   UserPlus,
+  User,
+  Upload,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import toast from "react-hot-toast";
@@ -35,16 +36,14 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
 
+  // Close mobile sidebar on route change
   useEffect(() => {
-    // Open sidebar by default on desktop
-    if (window.innerWidth >= 768) {
-      setSidebarOpen(true);
-    }
-  }, []);
+    setSidebarOpen(false);
+  }, [pathname]);
 
   const userRole = (session?.user as any)?.role;
 
-  // Navigation items based on role
+  // Sidebar navigation items based on role
   const getNavItems = () => {
     const baseItems = [{ label: "Dashboard", href: "/dashboard", icon: Home }];
 
@@ -52,28 +51,30 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
       HOD: [
         { label: "Courses & Subjects", href: "/hod/courses", icon: BookOpen },
         { label: "Attendance", href: "/teacher/attendance", icon: Clock },
+        { label: "Bulk Import", href: "/hod/bulk-import", icon: Upload },
         { label: "Reports", href: "/teacher/reports", icon: FileText },
         { label: "Leave Requests", href: "/teacher/leaves", icon: FileText },
       ],
       ADMIN: [
         { label: "Courses & Subjects", href: "/hod/courses", icon: BookOpen },
+        { label: "Attendance", href: "/teacher/attendance", icon: Clock },
+        { label: "Bulk Import", href: "/hod/bulk-import", icon: Upload },
         { label: "Add Class & Time Slot", href: "/hod/add-class", icon: BookOpen },
-        { label: "Manage Classes & Schedule", href: "/hod/manage-classes", icon: BookOpen },
+        { label: "Manage Classes", href: "/hod/manage-classes", icon: BookOpen },
         { label: "Add Teacher", href: "/hod/add-teacher", icon: UserPlus },
         { label: "Add Student", href: "/hod/add-student", icon: Users },
-        { label: "Bulk Import", href: "/hod/bulk-import", icon: Users },
         { label: "Manage Users", href: "/hod/manage-users", icon: Users },
         { label: "Reports", href: "/teacher/reports", icon: FileText },
       ],
       TEACHER: [
-        { label: "Attendance", href: "/teacher/attendance", icon: Clock },
+        { label: "Take Attendance", href: "/teacher/attendance", icon: Clock },
         { label: "Classes", href: "/teacher/classes", icon: BookOpen },
         { label: "Students", href: "/teacher/students", icon: Users },
         { label: "Reports", href: "/teacher/reports", icon: FileText },
         { label: "Leave Requests", href: "/teacher/leaves", icon: FileText },
       ],
       STUDENT: [
-        { label: "Attendance", href: "/student/attendance", icon: Clock },
+        { label: "Scan Attendance", href: "/student/attendance", icon: Clock },
         { label: "Leave Request", href: "/student/leave", icon: FileText },
       ],
     };
@@ -81,9 +82,41 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
     return [...baseItems, ...(roleItems[userRole] || [])];
   };
 
-  const navItems = getNavItems();
+  // Mobile Bottom Navigation Bar shortcuts (phone-friendly)
+  const getMobileBottomNav = () => {
+    if (userRole === "STUDENT") {
+      return [
+        { label: "Home", href: "/dashboard", icon: Home },
+        { label: "Scan QR", href: "/student/attendance", icon: Clock },
+        { label: "Leaves", href: "/student/leave", icon: FileText },
+        { label: "Profile", action: () => setProfileModalOpen(true), icon: User },
+      ];
+    }
 
-  const isActive = (href: string) => pathname === href;
+    if (userRole === "TEACHER") {
+      return [
+        { label: "Home", href: "/dashboard", icon: Home },
+        { label: "Attendance", href: "/teacher/attendance", icon: Clock },
+        { label: "Classes", href: "/teacher/classes", icon: BookOpen },
+        { label: "Reports", href: "/teacher/reports", icon: FileText },
+        { label: "Profile", action: () => setProfileModalOpen(true), icon: User },
+      ];
+    }
+
+    // ADMIN or HOD
+    return [
+      { label: "Home", href: "/dashboard", icon: Home },
+      { label: "Attendance", href: "/teacher/attendance", icon: Clock },
+      { label: "Courses", href: "/hod/courses", icon: BookOpen },
+      { label: "Import", href: "/hod/bulk-import", icon: Upload },
+      { label: "Profile", action: () => setProfileModalOpen(true), icon: User },
+    ];
+  };
+
+  const navItems = getNavItems();
+  const mobileBottomItems = getMobileBottomNav();
+
+  const isActive = (href?: string) => href && pathname === href;
 
   const handleLogout = async () => {
     await signOut({ redirect: true, callbackUrl: "/login" });
@@ -91,29 +124,37 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
   };
 
   return (
-    <div className="flex h-screen bg-gray-50 dark:bg-slate-950 overflow-hidden">
-      {/* Mobile Overlay */}
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 bg-black/50 z-40 md:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
+    <div className="flex h-screen bg-gray-50 dark:bg-slate-950 overflow-hidden font-sans">
+      {/* Mobile Drawer Backdrop */}
+      <AnimatePresence>
+        {sidebarOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 md:hidden"
+            onClick={() => setSidebarOpen(false)}
+          />
+        )}
+      </AnimatePresence>
 
-      {/* Sidebar */}
-      <motion.div
-        initial={false}
+      {/* Sidebar Drawer (Mobile & Desktop) */}
+      <aside
         className={`
           fixed inset-y-0 left-0 z-50 transform
-          ${sidebarOpen ? "translate-x-0 w-64" : "-translate-x-full w-64"}
+          ${sidebarOpen ? "translate-x-0 w-72" : "-translate-x-full w-72"}
           md:relative md:translate-x-0 ${sidebarOpen ? "md:w-64" : "md:w-20"}
-          bg-white dark:bg-slate-900 shadow-lg transition-all duration-300 flex flex-col
+          bg-white dark:bg-slate-900 border-r border-gray-200 dark:border-gray-800 shadow-xl md:shadow-none transition-all duration-300 flex flex-col
         `}
       >
-        {/* Logo */}
-        <div className="p-4 md:p-6 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
-          <Link href="/dashboard" className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-white dark:bg-slate-800 rounded-lg p-1 flex items-center justify-center flex-shrink-0 shadow-sm border border-gray-200 dark:border-gray-700">
+        {/* Brand Header */}
+        <div className="p-4 md:p-5 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between">
+          <Link
+            href="/dashboard"
+            onClick={() => setSidebarOpen(false)}
+            className="flex items-center gap-3 group"
+          >
+            <div className="w-10 h-10 bg-white dark:bg-slate-800 rounded-xl p-1 flex items-center justify-center flex-shrink-0 shadow-sm border border-gray-200 dark:border-gray-700">
               <Image
                 src="/iust-logo.png"
                 alt="IUST Logo"
@@ -123,129 +164,181 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
               />
             </div>
             {sidebarOpen && (
-              <span className="font-bold text-lg text-gray-900 dark:text-white whitespace-nowrap">
-                IUST CS
-              </span>
+              <div className="leading-tight">
+                <span className="font-extrabold text-base text-gray-900 dark:text-white block">
+                  IUST CS
+                </span>
+                <span className="text-[10px] text-gray-500 uppercase tracking-wider block">
+                  Attendance Portal
+                </span>
+              </div>
             )}
           </Link>
-          <button 
-            className="md:hidden text-gray-500"
+          <button
+            className="md:hidden text-gray-500 hover:text-gray-900 dark:hover:text-white p-1"
             onClick={() => setSidebarOpen(false)}
           >
             <X className="w-6 h-6" />
           </button>
         </div>
 
-        {/* Navigation */}
-        <nav className="flex-1 p-4 space-y-2 overflow-y-auto">
+        {/* Navigation Links */}
+        <nav className="flex-1 p-3 md:p-4 space-y-1 overflow-y-auto">
           {navItems.map((item) => {
             const Icon = item.icon;
+            const active = isActive(item.href);
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-3 px-4 py-3 rounded-lg transition ${
-                  isActive(item.href)
-                    ? "bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400"
+                onClick={() => setSidebarOpen(false)}
+                className={`flex items-center gap-3 px-3.5 py-3 rounded-xl transition text-sm font-medium ${
+                  active
+                    ? "bg-blue-600 text-white shadow-sm shadow-blue-500/20"
                     : "text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-800"
                 }`}
               >
-                <Icon className="w-5 h-5 flex-shrink-0" />
-                {sidebarOpen && <span className="text-sm font-medium">{item.label}</span>}
+                <Icon className={`w-5 h-5 flex-shrink-0 ${active ? "text-white" : "text-gray-500"}`} />
+                {sidebarOpen && <span>{item.label}</span>}
               </Link>
             );
           })}
         </nav>
 
-        {/* Sidebar Footer */}
-        <div className="p-4 border-t border-gray-200 dark:border-gray-700 space-y-2">
+        {/* Sidebar Footer Controls */}
+        <div className="p-3 md:p-4 border-t border-gray-200 dark:border-gray-800 space-y-1">
           <button
             onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-            className="w-full flex items-center gap-3 px-4 py-3 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-lg transition"
+            className="w-full flex items-center gap-3 px-3.5 py-2.5 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-xl transition text-sm font-medium"
           >
             {theme === "dark" ? (
-              <Sun className="w-5 h-5" />
+              <Sun className="w-5 h-5 text-amber-500" />
             ) : (
-              <Moon className="w-5 h-5" />
+              <Moon className="w-5 h-5 text-indigo-500" />
             )}
-            {sidebarOpen && <span className="text-sm font-medium">Theme</span>}
+            {sidebarOpen && <span>{theme === "dark" ? "Light Mode" : "Dark Mode"}</span>}
           </button>
 
           <button
             onClick={handleLogout}
-            className="w-full flex items-center gap-3 px-4 py-3 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition"
+            className="w-full flex items-center gap-3 px-3.5 py-2.5 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-xl transition text-sm font-medium"
           >
             <LogOut className="w-5 h-5" />
-            {sidebarOpen && <span className="text-sm font-medium">Logout</span>}
+            {sidebarOpen && <span>Logout</span>}
           </button>
 
           <button
             onClick={() => setSidebarOpen(!sidebarOpen)}
-            className="w-full flex items-center gap-3 px-4 py-3 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-lg transition"
+            className="hidden md:flex w-full items-center gap-3 px-3.5 py-2.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-xl transition text-sm font-medium"
           >
-            {sidebarOpen ? (
-              <X className="w-5 h-5" />
-            ) : (
-              <Menu className="w-5 h-5" />
-            )}
-            {sidebarOpen && <span className="text-sm font-medium">Collapse</span>}
+            {sidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            {sidebarOpen && <span>Collapse</span>}
           </button>
         </div>
-      </motion.div>
+      </aside>
 
-      {/* Main Content */}
-      <div className="flex-1 flex flex-col overflow-hidden w-full">
-        {/* Top Bar */}
-        <div className="bg-white dark:bg-slate-900 shadow-sm border-b border-gray-200 dark:border-gray-700 px-4 md:px-6 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-2 md:gap-4">
+      {/* Main App Content Viewport */}
+      <div className="flex-1 flex flex-col overflow-hidden w-full relative">
+        {/* Mobile & Desktop Top Bar */}
+        <header className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-gray-800 px-3.5 sm:px-6 py-3 flex items-center justify-between sticky top-0 z-30">
+          <div className="flex items-center gap-2.5">
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white"
+              className="p-2 -ml-1 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 transition"
+              aria-label="Open Navigation Menu"
             >
               <Menu className="w-6 h-6" />
             </button>
-            <h2 className="text-base md:text-lg font-semibold text-gray-900 dark:text-white truncate max-w-[150px] sm:max-w-xs md:max-w-md">
-              {navItems.find((item) => isActive(item.href))?.label || "Dashboard"}
-            </h2>
-          </div>
-
-          <div className="flex items-center gap-2 md:gap-4">
-            <button className="relative p-2 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hidden sm:block">
-              <Bell className="w-6 h-6" />
-              <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full"></span>
-            </button>
-
-            <div className="flex items-center gap-2 md:gap-3 pl-2 md:pl-4 border-l border-gray-200 dark:border-gray-700">
-              <button
-                onClick={() => setProfileModalOpen(true)}
-                className="hidden sm:flex flex-col items-end hover:opacity-80 transition"
-              >
-                <p className="text-sm font-medium text-gray-900 dark:text-white">
-                  {session?.user?.name}
-                </p>
-                <p className="text-xs text-gray-600 dark:text-gray-400">{userRole}</p>
-              </button>
-              <button
-                onClick={() => setProfileModalOpen(true)}
-                className="hover:opacity-80 transition"
-              >
-                <img
-                  src={
-                    (session?.user as any)?.avatar ||
-                    `https://ui-avatars.com/api/?name=${session?.user?.name}&background=0D8ABC&color=fff`
-                  }
-                  alt={session?.user?.name || "User"}
-                  className="w-8 h-8 md:w-10 md:h-10 rounded-full"
-                />
-              </button>
+            <div className="flex items-center gap-2">
+              <span className="font-bold text-gray-900 dark:text-white text-base md:text-lg">
+                IUST CS
+              </span>
+              <span className="hidden sm:inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300">
+                {userRole}
+              </span>
             </div>
           </div>
-        </div>
 
-        {/* Page Content */}
-        <div className="flex-1 overflow-auto">
-          <div className="p-4 md:p-6">{children}</div>
-        </div>
+          <div className="flex items-center gap-2 sm:gap-3">
+            {/* Quick Dark Mode Toggle on Mobile */}
+            <button
+              onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+              className="p-2 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white rounded-lg transition"
+              aria-label="Toggle Theme"
+            >
+              {theme === "dark" ? (
+                <Sun className="w-5 h-5 text-amber-500" />
+              ) : (
+                <Moon className="w-5 h-5 text-slate-700" />
+              )}
+            </button>
+
+            {/* Profile Avatar & Info */}
+            <button
+              onClick={() => setProfileModalOpen(true)}
+              className="flex items-center gap-2 p-1 rounded-full hover:ring-2 hover:ring-blue-500 transition"
+            >
+              <img
+                src={
+                  (session?.user as any)?.avatar ||
+                  `https://ui-avatars.com/api/?name=${session?.user?.name || "User"}&background=2563EB&color=fff`
+                }
+                alt={session?.user?.name || "User"}
+                className="w-8 h-8 rounded-full border border-gray-200 dark:border-gray-700 object-cover"
+              />
+              <span className="hidden md:inline-block text-xs font-semibold text-gray-800 dark:text-gray-200 max-w-[120px] truncate">
+                {session?.user?.name}
+              </span>
+            </button>
+          </div>
+        </header>
+
+        {/* Scrollable Page Body with padding-bottom for mobile bottom bar */}
+        <main className="flex-1 overflow-y-auto overscroll-contain">
+          <div className="p-3.5 sm:p-5 md:p-6 pb-24 md:pb-8 max-w-7xl mx-auto">{children}</div>
+        </main>
+
+        {/* MOBILE BOTTOM NAVIGATION BAR (Fixed at bottom on phones) */}
+        <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-lg border-t border-gray-200 dark:border-gray-800 px-2 py-1.5 flex items-center justify-around shadow-lg">
+          {mobileBottomItems.map((item, idx) => {
+            const Icon = item.icon;
+            const active = item.href ? isActive(item.href) : false;
+
+            if (item.action) {
+              return (
+                <button
+                  key={idx}
+                  onClick={item.action}
+                  className="flex flex-col items-center justify-center flex-1 py-1 text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition"
+                >
+                  <Icon className="w-5 h-5" />
+                  <span className="text-[10px] font-semibold mt-0.5">{item.label}</span>
+                </button>
+              );
+            }
+
+            return (
+              <Link
+                key={idx}
+                href={item.href || "#"}
+                className={`flex flex-col items-center justify-center flex-1 py-1 transition ${
+                  active
+                    ? "text-blue-600 dark:text-blue-400 font-bold"
+                    : "text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white"
+                }`}
+              >
+                <div
+                  className={`p-1 rounded-xl transition ${
+                    active ? "bg-blue-50 dark:bg-blue-950/50" : ""
+                  }`}
+                >
+                  <Icon className="w-5 h-5" />
+                </div>
+                <span className="text-[10px] font-semibold mt-0.5">{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
       </div>
 
       {/* Profile Modal */}

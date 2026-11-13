@@ -13,6 +13,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const department = searchParams.get("department");
     const semester = searchParams.get("semester");
+    const includeStudents = searchParams.get("includeStudents") === "true";
 
     const where: any = {};
     if (department) where.department = department;
@@ -43,18 +44,22 @@ export async function GET(request: NextRequest) {
             email: true,
           },
         },
-        studentClasses: {
-          include: {
-            student: {
-              select: {
-                id: true,
-                firstName: true,
-                lastName: true,
-                email: true,
+        studentClasses: includeStudents
+          ? {
+              include: {
+                student: {
+                  select: {
+                    id: true,
+                    firstName: true,
+                    lastName: true,
+                    email: true,
+                  },
+                },
               },
+            }
+          : {
+              select: { id: true },
             },
-          },
-        },
         timetableEntries: {
           where: { isActive: true },
           orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }],

@@ -62,7 +62,7 @@ export default function ManageClassesPage() {
   const fetchClasses = async () => {
     try {
       setLoading(true);
-      const res = await axios.get("/api/classes");
+      const res = await axios.get("/api/classes?includeStudents=true");
       setClasses(res.data);
     } catch (error) {
       console.error("Failed to fetch classes:", error);

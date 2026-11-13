@@ -13,20 +13,17 @@ export async function GET(_request: NextRequest) {
     const userRole = (session.user as any).role;
 
     if (userRole === "ADMIN") {
-      // Admin sees all stats across the system
-      const [totalUsers, totalClasses, attendanceRecords] = await Promise.all([
+      // Admin sees system-wide stats computed with fast database COUNTs
+      const [totalUsers, totalClasses, totalAttendance, presentAttendance] = await Promise.all([
         prisma.user.count(),
         prisma.class.count(),
-        prisma.attendance.findMany(),
+        prisma.attendance.count(),
+        prisma.attendance.count({ where: { status: "PRESENT" } }),
       ]);
 
       const attendanceRate =
-        attendanceRecords.length > 0
-          ? (
-              (attendanceRecords.filter((a) => a.status === "PRESENT").length /
-                attendanceRecords.length) *
-              100
-            ).toFixed(1)
+        totalAttendance > 0
+          ? ((presentAttendance / totalAttendance) * 100).toFixed(1)
           : "0";
 
       return NextResponse.json({
@@ -38,38 +35,35 @@ export async function GET(_request: NextRequest) {
     }
 
     if (userRole === "HOD") {
-      // HOD sees stats for their department
+      // HOD sees department stats with fast database COUNTs
       const hod = await prisma.user.findUnique({
         where: { id: userId },
         select: { department: true },
       });
 
-      const [students, teachers, classes, attendanceRecords] = await Promise.all([
+      const dept = hod?.department || "Computer Science";
+
+      const [students, teachers, classes, totalAttendance, presentAttendance] = await Promise.all([
         prisma.user.count({
-          where: { role: "STUDENT", department: hod?.department },
+          where: { role: "STUDENT", department: dept },
         }),
         prisma.user.count({
-          where: { role: "TEACHER", department: hod?.department },
+          where: { role: "TEACHER", department: dept },
         }),
         prisma.class.count({
-          where: { department: hod?.department },
+          where: { department: dept },
         }),
-        prisma.attendance.findMany({
-          where: {
-            class: {
-              department: hod?.department,
-            },
-          },
+        prisma.attendance.count({
+          where: { class: { department: dept } },
+        }),
+        prisma.attendance.count({
+          where: { class: { department: dept }, status: "PRESENT" },
         }),
       ]);
 
       const attendanceRate =
-        attendanceRecords.length > 0
-          ? (
-              (attendanceRecords.filter((a) => a.status === "PRESENT").length /
-                attendanceRecords.length) *
-              100
-            ).toFixed(1)
+        totalAttendance > 0
+          ? ((presentAttendance / totalAttendance) * 100).toFixed(1)
           : "0";
 
       return NextResponse.json({
@@ -81,20 +75,20 @@ export async function GET(_request: NextRequest) {
     }
 
     if (userRole === "TEACHER") {
-      // Teacher sees stats for their classes
-      const [myClasses, attendanceRecords, pendingLeaves] = await Promise.all([
+      // Teacher sees stats for their assigned classes using fast aggregation
+      const [myClasses, totalAttendance, presentAttendance, pendingLeaves] = await Promise.all([
         prisma.class.findMany({
           where: { teacherId: userId },
-          include: {
-            studentClasses: true,
+          select: {
+            id: true,
+            _count: { select: { studentClasses: true } },
           },
         }),
-        prisma.attendance.findMany({
-          where: {
-            class: {
-              teacherId: userId,
-            },
-          },
+        prisma.attendance.count({
+          where: { class: { teacherId: userId } },
+        }),
+        prisma.attendance.count({
+          where: { class: { teacherId: userId }, status: "PRESENT" },
         }),
         prisma.leave.count({
           where: {
@@ -113,17 +107,13 @@ export async function GET(_request: NextRequest) {
       ]);
 
       const totalStudents = myClasses.reduce(
-        (sum, cls) => sum + cls.studentClasses.length,
+        (sum, cls) => sum + cls._count.studentClasses,
         0
       );
 
       const avgAttendance =
-        attendanceRecords.length > 0
-          ? (
-              (attendanceRecords.filter((a) => a.status === "PRESENT").length /
-                attendanceRecords.length) *
-              100
-            ).toFixed(0)
+        totalAttendance > 0
+          ? ((presentAttendance / totalAttendance) * 100).toFixed(0)
           : "0";
 
       return NextResponse.json({
@@ -135,7 +125,7 @@ export async function GET(_request: NextRequest) {
     }
 
     if (userRole === "STUDENT") {
-      // Student sees their personal stats
+      // Student sees personal stats with indexed lookups
       const [myClasses, attendanceRecords] = await Promise.all([
         prisma.studentClass.findMany({
           where: { studentId: userId },
@@ -152,6 +142,10 @@ export async function GET(_request: NextRequest) {
         }),
         prisma.attendance.findMany({
           where: { studentId: userId },
+          select: {
+            classId: true,
+            status: true,
+          },
         }),
       ]);
 

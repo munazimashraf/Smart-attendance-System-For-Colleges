@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import DashboardLayout from "@/components/layout/dashboard-layout";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -16,6 +16,7 @@ import {
   X,
   AlertTriangle,
   FileSpreadsheet,
+  Search,
 } from "lucide-react";
 import { classesApi, attendanceApi } from "@/lib/api";
 import toast from "react-hot-toast";
@@ -35,6 +36,8 @@ export default function TeacherAttendancePage() {
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split("T")[0]);
   const [savingStudentId, setSavingStudentId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const isPollingRef = useRef(false);
 
   // Quick class modal state
   const [isQuickModalOpen, setIsQuickModalOpen] = useState(false);
@@ -139,8 +142,13 @@ export default function TeacherAttendancePage() {
   };
 
   const refreshAttendanceStatus = async () => {
-    if (!currentClass) return;
-    await refreshAttendanceStatusForClass(currentClass.id, attendanceList);
+    if (!currentClass || isPollingRef.current) return;
+    try {
+      isPollingRef.current = true;
+      await refreshAttendanceStatusForClass(currentClass.id, attendanceList);
+    } finally {
+      isPollingRef.current = false;
+    }
   };
 
   const markStudentPresent = async (studentId: string) => {
@@ -595,96 +603,183 @@ export default function TeacherAttendancePage() {
               </div>
             </div>
 
-            {/* Right 2 Cols: Live Attendance Table */}
+            {/* Right 2 Cols: Live Attendance Table & Mobile Cards */}
             <div className="lg:col-span-2">
-              <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-800 p-6">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+              <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-800 p-4 sm:p-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
                   <div>
-                    <h3 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                    <h3 className="text-base sm:text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
                       <Users className="w-5 h-5 text-blue-600" />
                       Live Attendance Records
                     </h3>
                     <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                      Updated in real time every 3 seconds as students scan their QR code.
+                      Auto-updates every 3 seconds as students scan their QR code.
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs px-3 py-1.5 bg-green-50 text-green-700 dark:bg-green-950/40 dark:text-green-300 rounded-lg font-semibold">
+                  <div className="flex items-center gap-2 self-start sm:self-auto">
+                    <span className="text-xs px-3 py-1.5 bg-green-50 text-green-700 dark:bg-green-950/40 dark:text-green-300 rounded-lg font-bold border border-green-200 dark:border-green-800/40">
                       {presentCount} Present
                     </span>
+                    <span className="text-xs text-gray-400">of {attendanceList.length}</span>
                   </div>
                 </div>
 
+                {/* Search Box (Crucial for 70-100+ students on mobile) */}
+                {attendanceList.length > 0 && (
+                  <div className="relative mb-4">
+                    <input
+                      type="text"
+                      placeholder="Search Roll No. or Student Name..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="w-full pl-9 pr-4 py-2.5 text-xs sm:text-sm border border-gray-200 dark:border-gray-700 rounded-xl dark:bg-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                    <Search className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
+                  </div>
+                )}
+
                 {attendanceList.length === 0 ? (
-                  <div className="text-center py-16 px-4 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-dashed border-gray-200 dark:border-gray-800">
+                  <div className="text-center py-14 px-4 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-dashed border-gray-200 dark:border-gray-800">
                     <Clock className="w-10 h-10 text-gray-400 mx-auto mb-2" />
                     <p className="text-sm font-semibold text-gray-700 dark:text-gray-300">
                       Waiting for students to scan...
                     </p>
                     <p className="text-xs text-gray-400 mt-1 max-w-sm mx-auto">
-                      When students scan the QR code and enter their Roll Number, they will immediately appear in this table.
+                      When students scan the QR code and enter their Roll Number, they will immediately appear here.
                     </p>
                   </div>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-sm">
-                      <thead className="bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                        <tr>
-                          <th className="py-3 px-4 rounded-l-lg">Roll No.</th>
-                          <th className="py-3 px-4">Student Name</th>
-                          <th className="py-3 px-4">Status</th>
-                          <th className="py-3 px-4">Time</th>
-                          <th className="py-3 px-4 rounded-r-lg text-right">Action</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                        {attendanceList.map((student) => (
-                          <tr key={student.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/50 transition">
-                            <td className="py-3 px-4 font-mono font-bold text-gray-900 dark:text-white">
-                              <span className="inline-block px-2.5 py-1 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 rounded-md text-xs font-semibold">
-                                {student.rollNumber || "-"}
-                              </span>
-                            </td>
-                            <td className="py-3 px-4 font-medium text-gray-800 dark:text-gray-200">
-                              {student.name}
-                            </td>
-                            <td className="py-3 px-4">
+                  <>
+                    {/* MOBILE CARD VIEW (Optimized for Phones) */}
+                    <div className="sm:hidden space-y-2.5 max-h-[480px] overflow-y-auto pr-1">
+                      {attendanceList
+                        .filter((s) => {
+                          if (!searchQuery.trim()) return true;
+                          const q = searchQuery.toLowerCase().trim();
+                          return (
+                            (s.name && s.name.toLowerCase().includes(q)) ||
+                            (s.rollNumber && s.rollNumber.toLowerCase().includes(q)) ||
+                            (s.email && s.email.toLowerCase().includes(q))
+                          );
+                        })
+                        .map((student) => (
+                          <div
+                            key={student.id}
+                            className="p-3 bg-slate-50/80 dark:bg-slate-800/60 rounded-xl border border-gray-200/80 dark:border-gray-800 flex items-center justify-between gap-2 shadow-xs"
+                          >
+                            <div className="space-y-1 min-w-0 flex-1">
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono text-xs font-bold px-2 py-0.5 bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300 rounded">
+                                  {student.rollNumber || "-"}
+                                </span>
+                                <span className="text-[11px] text-gray-400">
+                                  {student.checkInTime
+                                    ? new Date(student.checkInTime).toLocaleTimeString("en-IN", {
+                                        hour: "2-digit",
+                                        minute: "2-digit",
+                                      })
+                                    : ""}
+                                </span>
+                              </div>
+                              <p className="font-semibold text-xs text-gray-900 dark:text-white truncate">
+                                {student.name}
+                              </p>
+                            </div>
+
+                            <div className="flex-shrink-0">
                               {student.marked ? (
-                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-green-100 text-green-800 dark:bg-green-950/60 dark:text-green-300 rounded-full text-xs font-semibold">
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-green-100 text-green-800 dark:bg-green-950/60 dark:text-green-300 rounded-full text-[11px] font-bold">
                                   <CheckCircle className="w-3.5 h-3.5" />
                                   Present
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center px-2 py-0.5 bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400 rounded-full text-xs">
-                                  Absent
-                                </span>
-                              )}
-                            </td>
-                            <td className="py-3 px-4 text-xs text-gray-500">
-                              {student.checkInTime
-                                ? new Date(student.checkInTime).toLocaleTimeString("en-IN", {
-                                    hour: "2-digit",
-                                    minute: "2-digit",
-                                  })
-                                : "-"}
-                            </td>
-                            <td className="py-3 px-4 text-right">
-                              {!student.marked && (
                                 <button
                                   onClick={() => markStudentPresent(student.id)}
                                   disabled={savingStudentId === student.id}
-                                  className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold transition"
+                                  className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold"
                                 >
-                                  {savingStudentId === student.id ? "Saving..." : "Mark"}
+                                  {savingStudentId === student.id ? "..." : "Mark"}
                                 </button>
                               )}
-                            </td>
-                          </tr>
+                            </div>
+                          </div>
                         ))}
-                      </tbody>
-                    </table>
-                  </div>
+                    </div>
+
+                    {/* TABLE VIEW (For Tablets & Desktops) */}
+                    <div className="hidden sm:block overflow-x-auto max-h-[500px]">
+                      <table className="w-full text-left text-sm">
+                        <thead className="bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-gray-500 uppercase tracking-wider sticky top-0 z-10">
+                          <tr>
+                            <th className="py-3 px-4 rounded-l-lg">Roll No.</th>
+                            <th className="py-3 px-4">Student Name</th>
+                            <th className="py-3 px-4">Status</th>
+                            <th className="py-3 px-4">Time</th>
+                            <th className="py-3 px-4 rounded-r-lg text-right">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                          {attendanceList
+                            .filter((s) => {
+                              if (!searchQuery.trim()) return true;
+                              const q = searchQuery.toLowerCase().trim();
+                              return (
+                                (s.name && s.name.toLowerCase().includes(q)) ||
+                                (s.rollNumber && s.rollNumber.toLowerCase().includes(q)) ||
+                                (s.email && s.email.toLowerCase().includes(q))
+                              );
+                            })
+                            .map((student) => (
+                              <tr
+                                key={student.id}
+                                className="hover:bg-slate-50/60 dark:hover:bg-slate-800/50 transition"
+                              >
+                                <td className="py-3 px-4 font-mono font-bold text-gray-900 dark:text-white">
+                                  <span className="inline-block px-2.5 py-1 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 rounded-md text-xs font-semibold">
+                                    {student.rollNumber || "-"}
+                                  </span>
+                                </td>
+                                <td className="py-3 px-4 font-medium text-gray-800 dark:text-gray-200">
+                                  {student.name}
+                                </td>
+                                <td className="py-3 px-4">
+                                  {student.marked ? (
+                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-green-100 text-green-800 dark:bg-green-950/60 dark:text-green-300 rounded-full text-xs font-semibold">
+                                      <CheckCircle className="w-3.5 h-3.5" />
+                                      Present
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex items-center px-2 py-0.5 bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400 rounded-full text-xs">
+                                      Absent
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="py-3 px-4 text-xs text-gray-500">
+                                  {student.checkInTime
+                                    ? new Date(student.checkInTime).toLocaleTimeString("en-IN", {
+                                        hour: "2-digit",
+                                        minute: "2-digit",
+                                      })
+                                    : "-"}
+                                </td>
+                                <td className="py-3 px-4 text-right">
+                                  {!student.marked && (
+                                    <button
+                                      onClick={() => markStudentPresent(student.id)}
+                                      disabled={savingStudentId === student.id}
+                                      className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold transition"
+                                    >
+                                      {savingStudentId === student.id ? "Saving..." : "Mark"}
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 )}
               </div>
             </div>
