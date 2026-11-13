@@ -6,17 +6,30 @@ import { getTimeMinutes } from "@/lib/timetable";
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
 function getNextOccurrence(dayOfWeek: number, startTime: Date, now: Date) {
-  const daysUntil = (dayOfWeek - now.getDay() + 7) % 7;
-  const next = new Date(now);
-  next.setDate(now.getDate() + daysUntil);
+  // Use local day-of-week so the comparison is done in the user's timezone
+  const localNow = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
+  const daysUntil = (dayOfWeek - localNow.getDay() + 7) % 7;
+
+  // Build a date in IST for the target day+time
+  const istOffset = 5.5 * 60 * 60 * 1000; // IST = UTC+5:30
+  const utcNow = now.getTime();
+  const istNow = new Date(utcNow + istOffset);
+
+  const next = new Date(istNow);
+  next.setDate(istNow.getDate() + daysUntil);
+
+  // startTime stored as 1970-01-01T HH:MM:00.000Z — read hours/minutes as UTC
   const minutes = getTimeMinutes(startTime);
   next.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);
 
-  if (next <= now) {
-    next.setTime(next.getTime() + 7 * DAY_IN_MS);
+  // Convert back to real UTC Date for comparison
+  const nextUTC = new Date(next.getTime() - istOffset);
+
+  if (nextUTC <= now) {
+    return new Date(nextUTC.getTime() + 7 * DAY_IN_MS);
   }
 
-  return next;
+  return nextUTC;
 }
 
 export async function GET(_request: NextRequest) {
