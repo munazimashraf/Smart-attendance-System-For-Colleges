@@ -140,7 +140,7 @@ export default function AddStudentPage() {
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="bg-gradient-to-r from-blue-600 to-indigo-600 rounded-xl p-6 text-white shadow-md"
+          className="bg-gradient-to-r from-blue-600 to-indigo-600 rounded-xl p-6 text-white shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4"
         >
           <div className="flex items-center gap-3">
             <UserPlus className="w-8 h-8 flex-shrink-0" />
@@ -151,7 +151,35 @@ export default function AddStudentPage() {
               </p>
             </div>
           </div>
+
+          <Link
+            href="/hod/manage-users"
+            className="px-3.5 py-2 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl text-white text-xs font-bold transition flex items-center gap-1.5 self-start sm:self-auto backdrop-blur-sm whitespace-nowrap"
+          >
+            <span>Registration QR Code →</span>
+          </Link>
         </motion.div>
+
+        {/* Self Registration QR Banner */}
+        <div className="bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 rounded-xl p-4 flex items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2.5">
+            <span className="text-xl">📱</span>
+            <div>
+              <p className="font-bold text-blue-900 dark:text-blue-200">
+                Self-Registration via QR Code
+              </p>
+              <p className="text-blue-700/80 dark:text-blue-400">
+                Instead of typing each student manually, you can have students scan the Department Registration QR. They enter their details, and you confirm them with 1 click.
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/hod/manage-users"
+            className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg transition whitespace-nowrap"
+          >
+            Open QR
+          </Link>
+        </div>
 
         {/* Success Banner */}
         {success && (

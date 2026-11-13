@@ -29,8 +29,12 @@ export default function LoginPage() {
       });
 
       if (result?.error) {
-        setError(result.error);
-        toast.error(result.error);
+        let msg = result.error;
+        if (msg.includes("PENDING_APPROVAL")) {
+          msg = "Your registration is pending approval by the Department Admin / HOD. Please wait for confirmation.";
+        }
+        setError(msg);
+        toast.error(msg);
       } else if (result?.ok) {
         toast.success("Login successful!");
         router.push("/dashboard");
@@ -152,6 +156,17 @@ export default function LoginPage() {
               {loading ? "Logging in..." : "Login"}
               {!loading && <ArrowRight className="w-4 h-4" />}
             </motion.button>
+
+            {/* Student Registration Link */}
+            <div className="pt-2 text-center text-xs text-gray-500 dark:text-gray-400">
+              New student?{" "}
+              <Link
+                href="/register/student"
+                className="text-blue-600 hover:text-blue-700 dark:text-blue-400 font-bold underline"
+              >
+                Scan Department QR or Register Here
+              </Link>
+            </div>
           </form>
         </div>
       </motion.div>

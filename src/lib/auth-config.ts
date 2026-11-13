@@ -41,7 +41,7 @@ export const authConfig = {
           }
 
           if (!user.isActive) {
-            return null;
+            throw new Error("PENDING_APPROVAL: Your registration is pending approval by the Department Admin / HOD. Please wait for confirmation.");
           }
 
           return {

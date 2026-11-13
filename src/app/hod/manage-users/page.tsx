@@ -19,7 +19,16 @@ import {
   EyeOff,
   PlusCircle,
   AlertCircle,
+  QrCode,
+  Copy,
+  ExternalLink,
+  CheckCircle2,
+  Clock,
+  Sparkles,
+  ShieldCheck,
+  UserCheck,
 } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import axios from "axios";
 import toast from "react-hot-toast";
 
@@ -48,6 +57,19 @@ interface User {
   createdAt?: string;
 }
 
+interface PendingStudent {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  registrationNumber?: string | null;
+  department: string;
+  semester?: number | null;
+  phone?: string | null;
+  subject?: string | null; // Requested course
+  createdAt: string;
+}
+
 interface AvailableClass {
   id: string;
   name: string;
@@ -59,10 +81,18 @@ interface AvailableClass {
 
 export default function ManageUsersPage() {
   const [users, setUsers] = useState<User[]>([]);
+  const [pendingStudents, setPendingStudents] = useState<PendingStudent[]>([]);
   const [availableClasses, setAvailableClasses] = useState<AvailableClass[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingPending, setLoadingPending] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [roleFilter, setRoleFilter] = useState("ALL");
+  const [currentTab, setCurrentTab] = useState<"ACTIVE" | "PENDING">("ACTIVE");
+
+  // Registration QR Modal State
+  const [showQrModal, setShowQrModal] = useState(false);
+  const [qrSelectedCourse, setQrSelectedCourse] = useState("");
+  const [originUrl, setOriginUrl] = useState("");
 
   // Edit Modal State
   const [editingUser, setEditingUser] = useState<User | null>(null);
@@ -94,9 +124,14 @@ export default function ManageUsersPage() {
 
   const [saving, setSaving] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [approvingId, setApprovingId] = useState<string | null>(null);
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      setOriginUrl(window.location.origin);
+    }
     fetchUsers();
+    fetchPendingStudents();
     fetchClasses();
   }, [roleFilter]);
 
@@ -111,6 +146,18 @@ export default function ManageUsersPage() {
       toast.error("Failed to fetch users");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchPendingStudents = async () => {
+    try {
+      setLoadingPending(true);
+      const res = await axios.get("/api/users/pending");
+      setPendingStudents(res.data);
+    } catch (error) {
+      console.error("Failed to load pending students:", error);
+    } finally {
+      setLoadingPending(false);
     }
   };
 
@@ -136,6 +183,20 @@ export default function ManageUsersPage() {
 
   const courseNames = useMemo(() => Array.from(coursesMap.keys()), [coursesMap]);
 
+  // Construct registration link for QR
+  const registrationLink = useMemo(() => {
+    const base = `${originUrl || ""}/register/student`;
+    if (qrSelectedCourse) {
+      return `${base}?course=${encodeURIComponent(qrSelectedCourse)}`;
+    }
+    return base;
+  }, [originUrl, qrSelectedCourse]);
+
+  const handleCopyLink = () => {
+    navigator.clipboard.writeText(registrationLink);
+    toast.success("Registration link copied to clipboard!");
+  };
+
   const handleDelete = async (id: string, name: string) => {
     if (!confirm(`Are you sure you want to permanently delete ${name}? This will remove all their records.`)) return;
 
@@ -143,8 +204,31 @@ export default function ManageUsersPage() {
       await axios.delete(`/api/users/${id}`);
       toast.success("User deleted successfully");
       setUsers((prev) => prev.filter((u) => u.id !== id));
+      setPendingStudents((prev) => prev.filter((u) => u.id !== id));
     } catch (error: any) {
       toast.error(error.response?.data?.error || "Failed to delete user");
+    }
+  };
+
+  const handleApproveStudent = async (student: PendingStudent) => {
+    try {
+      setApprovingId(student.id);
+      const res = await axios.post(`/api/users/${student.id}/approve`, {
+        courseName: student.subject,
+      });
+
+      toast.success(
+        `Approved! ${student.firstName} ${student.lastName} is now active and enrolled in ${res.data.enrolledCount} subjects.`
+      );
+
+      // Refresh data
+      setPendingStudents((prev) => prev.filter((p) => p.id !== student.id));
+      fetchUsers();
+    } catch (error: any) {
+      console.error("Approve student error:", error);
+      toast.error(error.response?.data?.error || "Failed to approve student");
+    } finally {
+      setApprovingId(null);
     }
   };
 
@@ -191,7 +275,6 @@ export default function ManageUsersPage() {
     const courseClassIds = courseClasses.map((c) => c.id);
 
     setEditForm((prev) => {
-      // Add all class IDs of this course that aren't already selected
       const merged = Array.from(new Set([...prev.assignedClassIds, ...courseClassIds]));
       return {
         ...prev,
@@ -305,239 +388,527 @@ export default function ManageUsersPage() {
                 Manage Users & Class Allotments
               </h1>
               <p className="text-blue-100 text-sm sm:text-base mt-1">
-                Full administration of student details, passwords, roll numbers, and course/subject allotments.
+                Admin control for student enrollment, registration approvals, and class allotments.
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="bg-white/10 backdrop-blur-md border border-white/20 px-4 py-2 rounded-xl text-center">
-              <span className="text-xs uppercase tracking-wider text-blue-200 block font-semibold">
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Student Registration QR Button */}
+            <button
+              onClick={() => setShowQrModal(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-white text-blue-700 hover:bg-blue-50 font-bold rounded-xl shadow-md transition text-xs sm:text-sm"
+            >
+              <QrCode className="w-4 h-4" />
+              <span>Student Registration QR</span>
+            </button>
+
+            <div className="bg-white/10 backdrop-blur-md border border-white/20 px-3.5 py-1.5 rounded-xl text-center">
+              <span className="text-[10px] uppercase tracking-wider text-blue-200 block font-semibold">
                 Students
               </span>
-              <span className="text-xl font-bold">{studentCount}</span>
+              <span className="text-lg font-bold">{studentCount}</span>
             </div>
-            <div className="bg-white/10 backdrop-blur-md border border-white/20 px-4 py-2 rounded-xl text-center">
-              <span className="text-xs uppercase tracking-wider text-blue-200 block font-semibold">
+            <div className="bg-white/10 backdrop-blur-md border border-white/20 px-3.5 py-1.5 rounded-xl text-center">
+              <span className="text-[10px] uppercase tracking-wider text-blue-200 block font-semibold">
                 Teachers
               </span>
-              <span className="text-xl font-bold">{teacherCount}</span>
+              <span className="text-lg font-bold">{teacherCount}</span>
             </div>
           </div>
         </motion.div>
 
-        {/* Filter Controls & Search */}
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800 flex flex-col sm:flex-row gap-3 justify-between items-center">
-          <div className="relative w-full sm:w-96">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <input
-              type="text"
-              placeholder="Search by name, roll no, email, course..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 border border-gray-200 dark:border-gray-700 rounded-xl dark:bg-slate-800 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
+        {/* Top Navigation Tabs: Active Users vs Pending Approvals */}
+        <div className="flex items-center gap-2 border-b border-gray-200 dark:border-gray-800 pb-2">
+          <button
+            onClick={() => setCurrentTab("ACTIVE")}
+            className={`px-4 py-2 font-bold text-sm rounded-xl transition flex items-center gap-2 ${
+              currentTab === "ACTIVE"
+                ? "bg-blue-600 text-white shadow-sm"
+                : "text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-800"
+            }`}
+          >
+            <ShieldCheck className="w-4 h-4" />
+            <span>Active Users ({users.length})</span>
+          </button>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider whitespace-nowrap">
-              Role:
-            </span>
-            <div className="inline-flex rounded-xl bg-gray-100 dark:bg-slate-800 p-1">
-              {["ALL", "STUDENT", "TEACHER"].map((r) => (
-                <button
-                  key={r}
-                  onClick={() => setRoleFilter(r)}
-                  className={`px-3 py-1.5 text-xs font-bold rounded-lg transition ${
-                    roleFilter === r
-                      ? "bg-white dark:bg-slate-700 text-blue-600 dark:text-white shadow-sm"
-                      : "text-gray-600 dark:text-gray-400 hover:text-gray-900"
-                  }`}
-                >
-                  {r === "ALL" ? "All Users" : r === "STUDENT" ? "Students" : "Teachers"}
-                </button>
-              ))}
-            </div>
-          </div>
+          <button
+            onClick={() => setCurrentTab("PENDING")}
+            className={`px-4 py-2 font-bold text-sm rounded-xl transition flex items-center gap-2 relative ${
+              currentTab === "PENDING"
+                ? "bg-amber-600 text-white shadow-sm"
+                : "text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-800"
+            }`}
+          >
+            <Clock className="w-4 h-4" />
+            <span>Pending Approvals</span>
+            {pendingStudents.length > 0 && (
+              <span
+                className={`px-2 py-0.5 rounded-full text-xs font-extrabold ${
+                  currentTab === "PENDING"
+                    ? "bg-white text-amber-700"
+                    : "bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-300 animate-pulse"
+                }`}
+              >
+                {pendingStudents.length}
+              </span>
+            )}
+          </button>
         </div>
 
-        {/* Users Table (Desktop) / Cards (Mobile) */}
-        <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden">
-          {loading ? (
-            <div className="p-12 text-center text-gray-500 text-sm">
-              <div className="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-              Loading users and class allotments...
-            </div>
-          ) : filteredUsers.length === 0 ? (
-            <div className="p-12 text-center text-gray-500 text-sm">
-              <Users className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-              No users matching your criteria.
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-gray-50/80 dark:bg-slate-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                    <th className="px-5 py-3.5">User & Roll No</th>
-                    <th className="px-5 py-3.5">Role</th>
-                    <th className="px-5 py-3.5">Contact / Email</th>
-                    <th className="px-5 py-3.5">Department</th>
-                    <th className="px-5 py-3.5">Allotted Classes & Subjects</th>
-                    <th className="px-5 py-3.5 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100 dark:divide-gray-800/80">
-                  {filteredUsers.map((user) => {
-                    const studentClasses = user.studentClasses || [];
-                    const teacherClasses = user.teacherClasses || [];
+        {/* Tab 1: PENDING APPROVALS LIST */}
+        {currentTab === "PENDING" && (
+          <div className="space-y-4">
+            <div className="bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="font-bold text-amber-900 dark:text-amber-200 text-sm flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-amber-600" />
+                  <span>Student Self-Registrations Awaiting Confirmation</span>
+                </h3>
+                <p className="text-xs text-amber-700/90 dark:text-amber-400 mt-0.5">
+                  Students who scanned the Registration QR code and entered their details. Confirm to enroll them automatically.
+                </p>
+              </div>
 
-                    return (
-                      <tr
-                        key={user.id}
-                        className="hover:bg-blue-50/40 dark:hover:bg-slate-800/40 transition group"
-                      >
-                        {/* Name & Roll No */}
-                        <td className="px-5 py-4">
-                          <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center font-bold text-xs shadow-sm flex-shrink-0">
-                              {user.firstName?.[0]}
-                              {user.lastName?.[0]}
+              <button
+                onClick={() => setShowQrModal(true)}
+                className="px-3.5 py-1.5 text-xs font-bold rounded-xl bg-amber-600 hover:bg-amber-700 text-white inline-flex items-center gap-1.5 transition self-start sm:self-auto"
+              >
+                <QrCode className="w-3.5 h-3.5" />
+                <span>Show QR Code</span>
+              </button>
+            </div>
+
+            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden">
+              {loadingPending ? (
+                <div className="p-12 text-center text-gray-500 text-sm">
+                  <div className="w-8 h-8 border-2 border-amber-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+                  Loading pending registrations...
+                </div>
+              ) : pendingStudents.length === 0 ? (
+                <div className="p-12 text-center text-gray-500 text-sm">
+                  <CheckCircle2 className="w-12 h-12 text-green-500 mx-auto mb-3 opacity-80" />
+                  <p className="font-bold text-gray-700 dark:text-gray-300">No Pending Registrations</p>
+                  <p className="text-xs text-gray-400 mt-1">
+                    All students are confirmed. Share the Student Registration QR code to invite new students.
+                  </p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-gray-50/80 dark:bg-slate-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                        <th className="px-5 py-3.5">Student & Roll No</th>
+                        <th className="px-5 py-3.5">Contact / Email</th>
+                        <th className="px-5 py-3.5">Department</th>
+                        <th className="px-5 py-3.5">Requested Course</th>
+                        <th className="px-5 py-3.5">Submitted On</th>
+                        <th className="px-5 py-3.5 text-right">Confirm / Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100 dark:divide-gray-800/80">
+                      {pendingStudents.map((student) => (
+                        <tr
+                          key={student.id}
+                          className="hover:bg-amber-50/40 dark:hover:bg-slate-800/40 transition"
+                        >
+                          {/* Name & Roll No */}
+                          <td className="px-5 py-4">
+                            <div className="flex items-center gap-3">
+                              <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 to-orange-600 text-white flex items-center justify-center font-bold text-xs shadow-sm flex-shrink-0">
+                                {student.firstName?.[0]}
+                                {student.lastName?.[0]}
+                              </div>
+                              <div>
+                                <p className="font-bold text-sm text-gray-900 dark:text-white leading-tight">
+                                  {student.firstName} {student.lastName}
+                                </p>
+                                <span className="text-xs font-mono font-bold text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/40 px-1.5 py-0.5 rounded mt-0.5 inline-block">
+                                  {student.registrationNumber || "No Roll No"}
+                                </span>
+                              </div>
                             </div>
-                            <div className="min-w-0">
-                              <p className="font-bold text-sm text-gray-900 dark:text-white leading-tight">
-                                {user.firstName} {user.lastName}
+                          </td>
+
+                          {/* Email & Phone */}
+                          <td className="px-5 py-4">
+                            <p className="text-sm text-gray-800 dark:text-gray-200">{student.email}</p>
+                            {student.phone && (
+                              <p className="text-xs text-gray-400 mt-0.5">{student.phone}</p>
+                            )}
+                          </td>
+
+                          {/* Department & Semester */}
+                          <td className="px-5 py-4 whitespace-nowrap">
+                            <p className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                              {student.department}
+                            </p>
+                            <p className="text-xs text-gray-400">Sem {student.semester || 1}</p>
+                          </td>
+
+                          {/* Requested Course */}
+                          <td className="px-5 py-4">
+                            <span className="px-2.5 py-1 rounded-lg bg-purple-50 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 text-xs font-bold">
+                              {student.subject || "General Course"}
+                            </span>
+                          </td>
+
+                          {/* Date */}
+                          <td className="px-5 py-4 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                            {new Date(student.createdAt).toLocaleDateString()}
+                          </td>
+
+                          {/* Actions */}
+                          <td className="px-5 py-4 text-right whitespace-nowrap">
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                onClick={() => handleApproveStudent(student)}
+                                disabled={approvingId === student.id}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white rounded-xl text-xs font-bold shadow-sm transition disabled:opacity-50"
+                                title="Confirm registration and enroll student into all subjects"
+                              >
+                                {approvingId === student.id ? (
+                                  <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                                ) : (
+                                  <UserCheck className="w-3.5 h-3.5" />
+                                )}
+                                <span>Confirm & Enroll</span>
+                              </button>
+
+                              <button
+                                onClick={() =>
+                                  handleDelete(
+                                    student.id,
+                                    `${student.firstName} ${student.lastName}`
+                                  )
+                                }
+                                className="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition"
+                                title="Reject registration"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Tab 2: ACTIVE USERS & ALLOTMENTS */}
+        {currentTab === "ACTIVE" && (
+          <div className="space-y-4">
+            {/* Filter Controls & Search */}
+            <div className="bg-white dark:bg-slate-900 p-4 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800 flex flex-col sm:flex-row gap-3 justify-between items-center">
+              <div className="relative w-full sm:w-96">
+                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <input
+                  type="text"
+                  placeholder="Search by name, roll no, email, course..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="w-full pl-10 pr-4 py-2 border border-gray-200 dark:border-gray-700 rounded-xl dark:bg-slate-800 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider whitespace-nowrap">
+                  Role:
+                </span>
+                <div className="inline-flex rounded-xl bg-gray-100 dark:bg-slate-800 p-1">
+                  {["ALL", "STUDENT", "TEACHER"].map((r) => (
+                    <button
+                      key={r}
+                      onClick={() => setRoleFilter(r)}
+                      className={`px-3 py-1.5 text-xs font-bold rounded-lg transition ${
+                        roleFilter === r
+                          ? "bg-white dark:bg-slate-700 text-blue-600 dark:text-white shadow-sm"
+                          : "text-gray-600 dark:text-gray-400 hover:text-gray-900"
+                      }`}
+                    >
+                      {r === "ALL" ? "All Users" : r === "STUDENT" ? "Students" : "Teachers"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Users Table */}
+            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden">
+              {loading ? (
+                <div className="p-12 text-center text-gray-500 text-sm">
+                  <div className="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+                  Loading users and class allotments...
+                </div>
+              ) : filteredUsers.length === 0 ? (
+                <div className="p-12 text-center text-gray-500 text-sm">
+                  <Users className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+                  No users matching your criteria.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-gray-50/80 dark:bg-slate-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                        <th className="px-5 py-3.5">User & Roll No</th>
+                        <th className="px-5 py-3.5">Role</th>
+                        <th className="px-5 py-3.5">Contact / Email</th>
+                        <th className="px-5 py-3.5">Department</th>
+                        <th className="px-5 py-3.5">Allotted Classes & Subjects</th>
+                        <th className="px-5 py-3.5 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100 dark:divide-gray-800/80">
+                      {filteredUsers.map((user) => {
+                        const studentClasses = user.studentClasses || [];
+                        const teacherClasses = user.teacherClasses || [];
+
+                        return (
+                          <tr
+                            key={user.id}
+                            className="hover:bg-blue-50/40 dark:hover:bg-slate-800/40 transition group"
+                          >
+                            {/* Name & Roll No */}
+                            <td className="px-5 py-4">
+                              <div className="flex items-center gap-3">
+                                <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center font-bold text-xs shadow-sm flex-shrink-0">
+                                  {user.firstName?.[0]}
+                                  {user.lastName?.[0]}
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="font-bold text-sm text-gray-900 dark:text-white leading-tight">
+                                    {user.firstName} {user.lastName}
+                                  </p>
+                                  <div className="flex items-center gap-2 mt-0.5">
+                                    {user.registrationNumber ? (
+                                      <span className="text-xs font-mono font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/40 px-1.5 py-0.5 rounded">
+                                        {user.registrationNumber}
+                                      </span>
+                                    ) : (
+                                      <span className="text-[11px] text-gray-400 italic">No Roll No</span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+
+                            {/* Role */}
+                            <td className="px-5 py-4 whitespace-nowrap">
+                              <span
+                                className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                                  user.role === "STUDENT"
+                                    ? "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300"
+                                    : user.role === "TEACHER"
+                                    ? "bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300"
+                                    : "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300"
+                                }`}
+                              >
+                                {user.role}
+                              </span>
+                            </td>
+
+                            {/* Email / Contact */}
+                            <td className="px-5 py-4">
+                              <p className="text-sm text-gray-800 dark:text-gray-200">{user.email}</p>
+                              {user.phone && (
+                                <p className="text-xs text-gray-400 mt-0.5">{user.phone}</p>
+                              )}
+                            </td>
+
+                            {/* Department */}
+                            <td className="px-5 py-4 whitespace-nowrap">
+                              <p className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                                {user.department || "-"}
                               </p>
-                              <div className="flex items-center gap-2 mt-0.5">
-                                {user.registrationNumber ? (
-                                  <span className="text-xs font-mono font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/40 px-1.5 py-0.5 rounded">
-                                    {user.registrationNumber}
+                              {user.semester && (
+                                <p className="text-xs text-gray-400">Sem {user.semester}</p>
+                              )}
+                            </td>
+
+                            {/* Allotted Classes / Subjects */}
+                            <td className="px-5 py-4 max-w-xs">
+                              {user.role === "STUDENT" ? (
+                                studentClasses.length === 0 ? (
+                                  <button
+                                    onClick={() => openEditModal(user)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 hover:bg-amber-100 transition"
+                                  >
+                                    <AlertCircle className="w-3.5 h-3.5" />
+                                    <span>No classes allotted • Allot Now</span>
+                                  </button>
+                                ) : (
+                                  <div className="flex flex-wrap gap-1.5 items-center">
+                                    {studentClasses.slice(0, 3).map((sc, i) => (
+                                      <span
+                                        key={i}
+                                        className="px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 text-xs font-semibold"
+                                      >
+                                        {sc.class.subject}
+                                        <span className="text-[10px] text-blue-500 ml-1">
+                                          ({sc.class.name})
+                                        </span>
+                                      </span>
+                                    ))}
+                                    {studentClasses.length > 3 && (
+                                      <span className="text-xs font-bold text-gray-500 bg-gray-100 dark:bg-slate-800 px-1.5 py-0.5 rounded-md">
+                                        +{studentClasses.length - 3} more
+                                      </span>
+                                    )}
+                                  </div>
+                                )
+                              ) : user.role === "TEACHER" ? (
+                                teacherClasses.length === 0 ? (
+                                  <span className="text-xs text-gray-400 italic">
+                                    {user.subject ? `Teaches: ${user.subject}` : "No classes assigned"}
                                   </span>
                                 ) : (
-                                  <span className="text-[11px] text-gray-400 italic">No Roll No</span>
-                                )}
+                                  <div className="flex flex-wrap gap-1.5 items-center">
+                                    {teacherClasses.map((tc, i) => (
+                                      <span
+                                        key={i}
+                                        className="px-2 py-0.5 rounded-md bg-purple-50 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 text-xs font-semibold"
+                                      >
+                                        {tc.subject} ({tc.name})
+                                      </span>
+                                    ))}
+                                  </div>
+                                )
+                              ) : (
+                                <span className="text-xs text-gray-400">Department Admin</span>
+                              )}
+                            </td>
+
+                            {/* Actions */}
+                            <td className="px-5 py-4 text-right whitespace-nowrap">
+                              <div className="flex items-center justify-end gap-2">
+                                <button
+                                  onClick={() => openEditModal(user)}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 text-blue-600 dark:text-blue-300 rounded-lg text-xs font-bold transition"
+                                  title="Edit user details, password & allotments"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                  <span>Edit & Allot</span>
+                                </button>
+                                <button
+                                  onClick={() =>
+                                    handleDelete(user.id, `${user.firstName} ${user.lastName}`)
+                                  }
+                                  className="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition"
+                                  title="Delete user"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
                               </div>
-                            </div>
-                          </div>
-                        </td>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
-                        {/* Role */}
-                        <td className="px-5 py-4 whitespace-nowrap">
-                          <span
-                            className={`px-2.5 py-1 rounded-full text-xs font-bold ${
-                              user.role === "STUDENT"
-                                ? "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300"
-                                : user.role === "TEACHER"
-                                ? "bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300"
-                                : "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300"
-                            }`}
-                          >
-                            {user.role}
-                          </span>
-                        </td>
+        {/* REGISTRATION QR CODE MODAL */}
+        <AnimatePresence>
+          {showQrModal && (
+            <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-sm p-3 sm:p-6 flex items-center justify-center">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-gray-100 dark:border-gray-800 max-w-md w-full overflow-hidden text-center p-6 space-y-5"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold">
+                      <QrCode className="w-5 h-5" />
+                    </div>
+                    <div className="text-left">
+                      <h3 className="font-extrabold text-base text-gray-900 dark:text-white leading-tight">
+                        Student Registration QR
+                      </h3>
+                      <p className="text-xs text-gray-400">Scan to register for department</p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setShowQrModal(false)}
+                    className="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded-lg transition"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
 
-                        {/* Email / Contact */}
-                        <td className="px-5 py-4">
-                          <p className="text-sm text-gray-800 dark:text-gray-200">{user.email}</p>
-                          {user.phone && (
-                            <p className="text-xs text-gray-400 mt-0.5">{user.phone}</p>
-                          )}
-                        </td>
+                {/* Optional Course Filter for QR */}
+                <div className="text-left bg-gray-50 dark:bg-slate-800/50 p-3 rounded-2xl border border-gray-100 dark:border-gray-800">
+                  <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">
+                    Preset Target Course (Optional):
+                  </label>
+                  <select
+                    value={qrSelectedCourse}
+                    onChange={(e) => setQrSelectedCourse(e.target.value)}
+                    className="w-full px-3 py-1.5 text-xs border border-gray-200 dark:border-gray-700 rounded-xl dark:bg-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="">Any / General Registration</option>
+                    {courseNames.map((cn) => (
+                      <option key={cn} value={cn}>
+                        {cn}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-                        {/* Department */}
-                        <td className="px-5 py-4 whitespace-nowrap">
-                          <p className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                            {user.department || "-"}
-                          </p>
-                          {user.semester && (
-                            <p className="text-xs text-gray-400">Sem {user.semester}</p>
-                          )}
-                        </td>
+                {/* The QR Code Container */}
+                <div className="bg-white p-5 rounded-2xl shadow-inner border border-gray-200 inline-block mx-auto">
+                  <QRCodeSVG
+                    value={registrationLink}
+                    size={220}
+                    level="H"
+                    includeMargin={true}
+                  />
+                </div>
 
-                        {/* Allotted Classes / Subjects */}
-                        <td className="px-5 py-4 max-w-xs">
-                          {user.role === "STUDENT" ? (
-                            studentClasses.length === 0 ? (
-                              <button
-                                onClick={() => openEditModal(user)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 hover:bg-amber-100 transition"
-                              >
-                                <AlertCircle className="w-3.5 h-3.5" />
-                                <span>No classes allotted • Allot Now</span>
-                              </button>
-                            ) : (
-                              <div className="flex flex-wrap gap-1.5 items-center">
-                                {studentClasses.slice(0, 3).map((sc, i) => (
-                                  <span
-                                    key={i}
-                                    className="px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 text-xs font-semibold"
-                                  >
-                                    {sc.class.subject}
-                                    <span className="text-[10px] text-blue-500 ml-1">
-                                      ({sc.class.name})
-                                    </span>
-                                  </span>
-                                ))}
-                                {studentClasses.length > 3 && (
-                                  <span className="text-xs font-bold text-gray-500 bg-gray-100 dark:bg-slate-800 px-1.5 py-0.5 rounded-md">
-                                    +{studentClasses.length - 3} more
-                                  </span>
-                                )}
-                              </div>
-                            )
-                          ) : user.role === "TEACHER" ? (
-                            teacherClasses.length === 0 ? (
-                              <span className="text-xs text-gray-400 italic">
-                                {user.subject ? `Teaches: ${user.subject}` : "No classes assigned"}
-                              </span>
-                            ) : (
-                              <div className="flex flex-wrap gap-1.5 items-center">
-                                {teacherClasses.map((tc, i) => (
-                                  <span
-                                    key={i}
-                                    className="px-2 py-0.5 rounded-md bg-purple-50 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 text-xs font-semibold"
-                                  >
-                                    {tc.subject} ({tc.name})
-                                  </span>
-                                ))}
-                              </div>
-                            )
-                          ) : (
-                            <span className="text-xs text-gray-400">Department Admin</span>
-                          )}
-                        </td>
+                <div className="space-y-1">
+                  <p className="text-xs font-bold text-gray-800 dark:text-gray-200">
+                    Students scan this with their phone camera
+                  </p>
+                  <p className="text-[11px] text-gray-500 dark:text-gray-400 max-w-xs mx-auto">
+                    They enter name, roll number, email, and password. You will confirm their registration right here in <strong>Pending Approvals</strong>.
+                  </p>
+                </div>
 
-                        {/* Actions */}
-                        <td className="px-5 py-4 text-right whitespace-nowrap">
-                          <div className="flex items-center justify-end gap-2">
-                            <button
-                              onClick={() => openEditModal(user)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 text-blue-600 dark:text-blue-300 rounded-lg text-xs font-bold transition"
-                              title="Edit user details, password & allotments"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                              <span>Edit & Allot</span>
-                            </button>
-                            <button
-                              onClick={() =>
-                                handleDelete(user.id, `${user.firstName} ${user.lastName}`)
-                              }
-                              className="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition"
-                              title="Delete user"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                {/* Actions */}
+                <div className="space-y-2 pt-2 border-t border-gray-100 dark:border-gray-800">
+                  <button
+                    onClick={handleCopyLink}
+                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/40 dark:hover:bg-blue-900/60 text-blue-700 dark:text-blue-300 font-bold rounded-xl text-xs transition"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copy Registration Link</span>
+                  </button>
+
+                  <a
+                    href={registrationLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-gray-100 hover:bg-gray-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-gray-800 dark:text-gray-200 font-semibold rounded-xl text-xs transition"
+                  >
+                    <span>Open Registration Page</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              </motion.div>
             </div>
           )}
-        </div>
+        </AnimatePresence>
 
-        {/* Edit User & Allotments Modal */}
+        {/* EDIT USER & ALLOTMENTS MODAL */}
         <AnimatePresence>
           {editingUser && (
             <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-sm p-3 sm:p-6 flex items-center justify-center">

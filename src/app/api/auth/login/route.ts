@@ -33,6 +33,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (!user.isActive) {
+      return NextResponse.json(
+        { error: "Your registration is pending approval by the Department Admin / HOD. Please wait for confirmation." },
+        { status: 403 }
+      );
+    }
+
     // Update last login
     await prisma.user.update({
       where: { id: user.id },
