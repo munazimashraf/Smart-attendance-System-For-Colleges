@@ -123,21 +123,33 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    const formattedData = attendanceRecords.map((record) => ({
-      Date: new Date(record.date).toLocaleDateString("en-IN"),
-      "Student Name": `${record.student.firstName} ${record.student.lastName}`,
-      "Roll Number": record.student.registrationNumber || "-",
-      Email: record.student.email,
-      Class: record.class.name,
-      Semester: record.class.semester != null ? String(record.class.semester) : "-",
-      "Registered Date": record.class.createdAt
-        ? new Date(record.class.createdAt).toLocaleDateString("en-IN")
-        : "-",
-      Subject: record.class.subject,
-      Status: record.status,
-      Method: record.method,
-      Remarks: record.remarks || "-",
-    }));
+    const formattedData = attendanceRecords.map((record) => {
+      const isUnregistered =
+        !record.student.firstName ||
+        record.student.firstName === "-" ||
+        record.student.firstName === "Student" ||
+        record.remarks?.toLowerCase().includes("unregistered");
+
+      const studentName = isUnregistered
+        ? "-"
+        : `${record.student.firstName} ${record.student.lastName}`.trim();
+
+      return {
+        Date: new Date(record.date).toLocaleDateString("en-IN"),
+        "Student Name": studentName,
+        "Roll Number": record.student.registrationNumber || "-",
+        Email: isUnregistered ? "-" : record.student.email,
+        Class: record.class.name,
+        Semester: record.class.semester != null ? String(record.class.semester) : "-",
+        "Registered Date": record.class.createdAt
+          ? new Date(record.class.createdAt).toLocaleDateString("en-IN")
+          : "-",
+        Subject: record.class.subject,
+        Status: record.status,
+        Method: record.method,
+        Remarks: record.remarks || (isUnregistered ? "Unregistered Roll No." : "-"),
+      };
+    });
 
     if (format === "pdf") {
       return generatePDF(formattedData, classDetails, rawStart || rawEnd);

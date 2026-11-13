@@ -29,8 +29,8 @@ export async function POST(request: NextRequest) {
       }, { status: 400 });
     }
 
-    // 2. Fetch student from database by Roll Number (registrationNumber) using index
-    const student = await prisma.user.findFirst({
+    // 2. Fetch student from database by Roll Number (registrationNumber)
+    let student = await prisma.user.findFirst({
       where: {
         role: "STUDENT",
         OR: [
@@ -47,23 +47,60 @@ export async function POST(request: NextRequest) {
         registrationNumber: true,
         department: true,
         semester: true,
-        isApproved: true,
       },
     });
 
+    const isRegistered = !!student;
+
+    // If student is not registered in the system, create an unconfirmed guest entry so their roll number is saved for attendance & PDF export
     if (!student) {
-      return NextResponse.json({
-        error: `Roll Number "${cleanRollNo}" is not registered. Please register through the Student Registration QR first or contact the Admin/HOD.`,
-      }, { status: 404 });
+      const safeRoll = cleanRollNo.replace(/[^a-zA-Z0-9_-]/g, "_");
+      const tempEmail = `guest_${safeRoll.toLowerCase()}_${Date.now()}@temp.iust.ac.in`;
+      try {
+        student = await prisma.user.create({
+          data: {
+            firstName: "-", // Unregistered student has no name on record
+            lastName: "",
+            email: tempEmail,
+            password: "unregistered_guest_scan",
+            role: "STUDENT",
+            registrationNumber: cleanRollNo,
+            department: attendanceSession.class.department || "Computer Science",
+            semester: attendanceSession.class.semester || 1,
+            isActive: false, // marked as inactive/unregistered
+          },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            registrationNumber: true,
+            department: true,
+            semester: true,
+          },
+        });
+      } catch {
+        student = await prisma.user.findFirst({
+          where: { registrationNumber: cleanRollNo },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            registrationNumber: true,
+            department: true,
+            semester: true,
+          },
+        });
+        if (!student) {
+          return NextResponse.json({
+            error: `Unable to record attendance for roll number ${cleanRollNo}. Please try again.`,
+          }, { status: 500 });
+        }
+      }
     }
 
-    if (student.isApproved === false) {
-      return NextResponse.json({
-        error: `Your registration is pending approval by the Admin/HOD. Please wait for confirmation.`,
-      }, { status: 403 });
-    }
-
-    // 3. Automatically ensure enrollment in this class created by admin
+    // 3. Automatically ensure enrollment in this class
     await prisma.studentClass.upsert({
       where: {
         studentId_classId: {
@@ -88,6 +125,8 @@ export async function POST(request: NextRequest) {
       request.headers.get("x-real-ip") ||
       "unknown";
 
+    const remarksText = isRegistered ? "Registered Student" : "Unregistered Roll Number";
+
     const attendance = await prisma.attendance.upsert({
       where: {
         studentId_classId_date: {
@@ -100,6 +139,7 @@ export async function POST(request: NextRequest) {
         status: "PRESENT",
         checkInTime: new Date(),
         method: "QR",
+        remarks: remarksText,
         deviceId: typeof deviceId === "string" ? deviceId : null,
         ipAddress,
       },
@@ -110,17 +150,23 @@ export async function POST(request: NextRequest) {
         status: "PRESENT",
         checkInTime: new Date(),
         method: "QR",
+        remarks: remarksText,
         deviceId: typeof deviceId === "string" ? deviceId : null,
         ipAddress,
       },
     });
 
+    const displayName = isRegistered
+      ? `${student.firstName} ${student.lastName}`.trim()
+      : "-";
+
     return NextResponse.json({
       success: true,
       attendance,
-      studentName: `${student.firstName} ${student.lastName}`,
+      isRegistered,
+      studentName: displayName,
       rollNumber: student.registrationNumber || cleanRollNo,
-      email: student.email,
+      email: isRegistered ? student.email : "-",
       className: attendanceSession.class.name,
       subject: attendanceSession.class.subject,
       section: attendanceSession.class.section,
@@ -128,7 +174,9 @@ export async function POST(request: NextRequest) {
       classRegisteredDate: attendanceSession.class.createdAt
         ? new Date(attendanceSession.class.createdAt).toLocaleDateString("en-IN")
         : "-",
-      message: "Attendance marked present successfully!",
+      message: isRegistered
+        ? `Attendance marked present for ${displayName}!`
+        : `Attendance recorded for Roll Number ${cleanRollNo}!`,
     }, { status: 201 });
   } catch (error: any) {
     console.error("Scan attendance QR error:", error);

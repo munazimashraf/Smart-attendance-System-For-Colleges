@@ -122,11 +122,22 @@ export default function TeacherAttendancePage() {
         for (const rec of records) {
           if (!rec.student) continue;
           const s = rec.student;
+          const isUnregistered =
+            !s.firstName ||
+            s.firstName === "-" ||
+            s.firstName === "Student" ||
+            rec.remarks?.toLowerCase().includes("unregistered");
+
+          const studentDisplayName = isUnregistered
+            ? "-"
+            : `${s.firstName} ${s.lastName}`.trim();
+
           studentMap.set(s.id, {
             id: s.id,
-            name: `${s.firstName} ${s.lastName}`,
-            email: s.email,
+            name: studentDisplayName,
+            email: isUnregistered ? "-" : s.email,
             rollNumber: s.registrationNumber || "-",
+            isUnregistered,
             marked: rec.status === "PRESENT",
             status: rec.status,
             checkInTime: rec.checkInTime,
