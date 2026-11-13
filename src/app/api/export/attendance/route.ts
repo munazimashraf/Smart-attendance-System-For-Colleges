@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
       where: whereCondition,
       include: {
         student: { select: { id: true, firstName: true, lastName: true, email: true, registrationNumber: true } },
-        class: { select: { id: true, name: true, subject: true } },
+        class: { select: { id: true, name: true, subject: true, semester: true, createdAt: true } },
       },
       orderBy: [{ date: "desc" }, { student: { firstName: "asc" } }],
     });
@@ -61,6 +61,8 @@ export async function POST(request: NextRequest) {
       "Roll Number": record.student.registrationNumber || "-",
       Email: record.student.email,
       Class: record.class.name,
+      Semester: record.class.semester?.toString() || "-",
+      "Registered Date": record.class.createdAt ? new Date(record.class.createdAt).toLocaleDateString() : "-",
       Subject: record.class.subject,
       Status: record.status,
       Method: record.method,
@@ -144,9 +146,12 @@ function generatePDF(data: any[]) {
   const columns = [
     "Date",
     "Student Name",
+    "Roll Number",
     "Email",
     "Class",
+    "Semester",
     "Subject",
+    "Registered Date",
     "Status",
     "Method",
     "Remarks",

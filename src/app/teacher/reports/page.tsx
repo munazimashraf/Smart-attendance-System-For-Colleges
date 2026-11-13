@@ -52,10 +52,12 @@ export default function ReportsPage() {
   };
 
   const handleExportAttendance = async () => {
-    if (!attendanceFilters.startDate || !attendanceFilters.endDate) {
-      toast.error("Please select both start and end dates");
+    if (!attendanceFilters.startDate) {
+      toast.error("Please select a start date");
       return;
     }
+
+    const endDate = attendanceFilters.endDate || attendanceFilters.startDate;
 
     if (userRole === "TEACHER" && !attendanceFilters.classId) {
       toast.error("Please select a class");
@@ -68,7 +70,7 @@ export default function ReportsPage() {
         "/api/export/attendance",
         {
           startDate: attendanceFilters.startDate,
-          endDate: attendanceFilters.endDate,
+          endDate,
           classId: attendanceFilters.classId || null,
           format: attendanceFilters.format,
         },
