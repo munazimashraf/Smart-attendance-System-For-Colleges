@@ -819,7 +819,7 @@ export default function TeacherAttendancePage() {
                     <input
                       type="text"
                       required
-                      placeholder="e.g. B.Tech Computer Science, MCA"
+                      placeholder="e.g. MCA / MIT"
                       value={quickForm.name}
                       onChange={(e) => setQuickForm({ ...quickForm, name: e.target.value })}
                       className="w-full px-3.5 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-slate-800 dark:text-white"

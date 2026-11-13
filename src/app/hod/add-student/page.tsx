@@ -338,7 +338,7 @@ export default function AddStudentPage() {
                     <Link href="/hod/courses" className="underline font-bold">
                       Courses & Subjects
                     </Link>{" "}
-                    to create a course (e.g. MCA, B.Tech CSE) first.
+                    to create a course (e.g. MCA, MIT) first.
                   </p>
                 </div>
               ) : (

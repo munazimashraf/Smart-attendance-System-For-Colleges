@@ -50,7 +50,7 @@ export async function GET() {
     console.error("Fetch registration options error:", error);
     return NextResponse.json({
       courses: [],
-      courseNames: ["B.Tech CSE / MCA", "MCA 1st Sem"],
+      courseNames: ["MCA / MIT", "MCA 1st Sem"],
       departments: ["Computer Science", "Information Technology"],
     });
   }
@@ -137,7 +137,7 @@ export async function POST(request: NextRequest) {
         department: department?.trim() || "Computer Science",
         semester: semester ? Number(semester) : 1,
         phone: phone?.trim() || null,
-        subject: courseName?.trim() || "B.Tech CSE / MCA", // holds the requested course
+        subject: courseName?.trim() || "MCA / MIT", // holds the requested course
         isActive: false, // PENDING CONFIRMATION BY ADMIN
       },
     });

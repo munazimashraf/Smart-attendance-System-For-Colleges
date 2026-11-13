@@ -28,6 +28,8 @@ import {
   Sparkles,
   ShieldCheck,
   UserCheck,
+  ArrowRightLeft,
+  RefreshCw,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import axios from "axios";
@@ -130,6 +132,12 @@ function ManageUsersContent() {
   const [showPassword, setShowPassword] = useState(false);
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [approvingAll, setApprovingAll] = useState(false);
+
+  // Transfer Course Modal State
+  const [transferStudent, setTransferStudent] = useState<User | null>(null);
+  const [transferTargetCourse, setTransferTargetCourse] = useState("");
+  const [transferTargetSemester, setTransferTargetSemester] = useState<number | string>(1);
+  const [transferring, setTransferring] = useState(false);
 
   useEffect(() => {
     if (tabParam === "pending") {
@@ -258,6 +266,49 @@ function ManageUsersContent() {
       toast.error(err.response?.data?.error || "Failed to accept all students");
     } finally {
       setApprovingAll(false);
+    }
+  };
+
+  const openTransferModal = (student: User) => {
+    setTransferStudent(student);
+    const currentCourse =
+      student.studentClasses?.[0]?.class.name || student.subject || "";
+    const firstOther =
+      courseNames.find((cn) => cn !== currentCourse) || courseNames[0] || "";
+    setTransferTargetCourse(firstOther);
+    setTransferTargetSemester(student.semester || 1);
+  };
+
+  const handleConfirmTransfer = async () => {
+    if (!transferStudent) return;
+    if (!transferTargetCourse) {
+      toast.error("Please select a target course to transfer into");
+      return;
+    }
+
+    try {
+      setTransferring(true);
+      const res = await axios.post(`/api/users/${transferStudent.id}/transfer-course`, {
+        newCourseName: transferTargetCourse,
+        semester: Number(transferTargetSemester) || undefined,
+      });
+
+      toast.success(res.data.message || "Course transferred successfully!");
+
+      if (res.data.user) {
+        setUsers((prev) =>
+          prev.map((u) => (u.id === transferStudent.id ? { ...u, ...res.data.user } : u))
+        );
+      } else {
+        fetchUsers();
+      }
+
+      setTransferStudent(null);
+    } catch (error: any) {
+      const msg = error.response?.data?.error || "Failed to transfer student course";
+      toast.error(msg);
+    } finally {
+      setTransferring(false);
     }
   };
 
@@ -862,6 +913,16 @@ function ManageUsersContent() {
                             {/* Actions */}
                             <td className="px-5 py-4 text-right whitespace-nowrap">
                               <div className="flex items-center justify-end gap-2">
+                                {user.role === "STUDENT" && (
+                                  <button
+                                    onClick={() => openTransferModal(user)}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-purple-50 hover:bg-purple-100 dark:bg-purple-900/30 dark:hover:bg-purple-900/50 text-purple-700 dark:text-purple-300 rounded-lg text-xs font-bold transition border border-purple-200/60 dark:border-purple-800"
+                                    title="Transfer student to another course and reassign all subjects"
+                                  >
+                                    <ArrowRightLeft className="w-3.5 h-3.5" />
+                                    <span>Transfer Course</span>
+                                  </button>
+                                )}
                                 <button
                                   onClick={() => openEditModal(user)}
                                   className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 text-blue-600 dark:text-blue-300 rounded-lg text-xs font-bold transition"
@@ -1215,6 +1276,30 @@ function ManageUsersContent() {
                         </span>
                       </div>
 
+                      {/* Transfer Course Banner */}
+                      <div className="p-3 bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800 rounded-xl flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-purple-900 dark:text-purple-200">
+                            Looking to transfer this student to a different course entirely?
+                          </p>
+                          <p className="text-[11px] text-purple-700 dark:text-purple-300">
+                            Use the Transfer Course wizard to switch program & auto-allot all subjects.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const u = editingUser;
+                            closeEditModal();
+                            if (u) openTransferModal(u);
+                          }}
+                          className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-bold whitespace-nowrap shadow-sm transition inline-flex items-center gap-1.5 flex-shrink-0"
+                        >
+                          <ArrowRightLeft className="w-3.5 h-3.5" />
+                          <span>Transfer Course</span>
+                        </button>
+                      </div>
+
                       {/* Quick Course Presets */}
                       {courseNames.length > 0 && (
                         <div className="bg-blue-50/50 dark:bg-blue-950/20 p-3.5 rounded-xl border border-blue-100 dark:border-blue-900/40">
@@ -1350,6 +1435,185 @@ function ManageUsersContent() {
                       <>
                         <Check className="w-4 h-4" />
                         <span>Save & Confirm Details</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
+
+        {/* TRANSFER STUDENT COURSE MODAL */}
+        <AnimatePresence>
+          {transferStudent && (
+            <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-sm p-3 sm:p-6 flex items-center justify-center">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-gray-100 dark:border-gray-800 max-w-xl w-full overflow-hidden flex flex-col"
+              >
+                {/* Modal Header */}
+                <div className="px-6 py-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between bg-gradient-to-r from-purple-50 to-indigo-50 dark:from-purple-950/40 dark:to-indigo-950/40">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-2xl bg-purple-600 text-white flex items-center justify-center font-bold shadow-md">
+                      <ArrowRightLeft className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h2 className="text-lg font-extrabold text-gray-900 dark:text-white">
+                        Transfer Student Course
+                      </h2>
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        Reassign course & auto-allot all new subjects
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setTransferStudent(null)}
+                    className="p-2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded-xl transition"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                {/* Modal Body */}
+                <div className="p-6 space-y-5 overflow-y-auto max-h-[75vh]">
+                  {/* Student Details Card */}
+                  <div className="p-4 bg-gray-50 dark:bg-slate-800/60 rounded-2xl border border-gray-100 dark:border-gray-700/60 flex items-start gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-blue-600 text-white font-bold text-sm flex items-center justify-center flex-shrink-0">
+                      {transferStudent.firstName?.[0]}
+                      {transferStudent.lastName?.[0]}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h4 className="font-bold text-sm text-gray-900 dark:text-white">
+                        {transferStudent.firstName} {transferStudent.lastName}
+                      </h4>
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        {transferStudent.email}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                        {transferStudent.registrationNumber && (
+                          <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-300">
+                            Roll: {transferStudent.registrationNumber}
+                          </span>
+                        )}
+                        <span className="text-[11px] px-2 py-0.5 rounded bg-gray-200 dark:bg-slate-700 text-gray-700 dark:text-gray-300 font-medium">
+                          Dept: {transferStudent.department || "General"}
+                        </span>
+                        <span className="text-[11px] px-2 py-0.5 rounded bg-purple-50 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300 font-bold">
+                          Current Course: {Array.from(new Set(transferStudent.studentClasses?.map((sc) => sc.class.name) || [])).join(", ") || transferStudent.subject || "None"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Target Course Selector */}
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="sm:col-span-2">
+                        <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">
+                          Select New Destination Course *
+                        </label>
+                        <select
+                          value={transferTargetCourse}
+                          onChange={(e) => setTransferTargetCourse(e.target.value)}
+                          className="w-full px-3.5 py-2.5 text-sm font-semibold border border-purple-200 dark:border-purple-800 rounded-xl dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-purple-500 focus:outline-none"
+                        >
+                          <option value="">-- Choose New Course --</option>
+                          {courseNames.map((cn) => {
+                            const subCount = coursesMap.get(cn)?.length || 0;
+                            return (
+                              <option key={cn} value={cn}>
+                                {cn} ({subCount} subjects)
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">
+                          Semester
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          max="10"
+                          value={transferTargetSemester}
+                          onChange={(e) => setTransferTargetSemester(e.target.value)}
+                          className="w-full px-3.5 py-2.5 text-sm font-semibold border border-gray-200 dark:border-gray-700 rounded-xl dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-purple-500 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Notice */}
+                    <div className="p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/40 rounded-xl flex items-start gap-2.5">
+                      <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
+                      <p className="text-xs text-amber-800 dark:text-amber-300">
+                        Transfering will automatically unenroll this student from their previous courses and enroll them into all active subjects of the selected destination course.
+                      </p>
+                    </div>
+
+                    {/* Preview of Subjects to be allotted */}
+                    {transferTargetCourse && (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <label className="text-xs font-bold text-gray-700 dark:text-gray-300">
+                            Subjects to be Allotted in {transferTargetCourse}:
+                          </label>
+                          <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300">
+                            {coursesMap.get(transferTargetCourse)?.length || 0} Subjects
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-1">
+                          {(coursesMap.get(transferTargetCourse) || []).map((cls) => (
+                            <div
+                              key={cls.id}
+                              className="p-2.5 rounded-xl border border-gray-100 dark:border-gray-800 bg-gray-50/70 dark:bg-slate-800/50 flex items-center gap-2"
+                            >
+                              <CheckCircle2 className="w-4 h-4 text-green-600 dark:text-green-400 flex-shrink-0" />
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold text-gray-900 dark:text-white truncate">
+                                  {cls.subject}
+                                </p>
+                                <p className="text-[10px] text-gray-500 dark:text-gray-400">
+                                  Sec {cls.section} • Sem {cls.semester}
+                                </p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Modal Footer */}
+                <div className="px-6 py-4 border-t border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-slate-800/40 flex items-center justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setTransferStudent(null)}
+                    className="px-4 py-2 text-sm font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-xl transition"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={transferring || !transferTargetCourse}
+                    onClick={handleConfirmTransfer}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-purple-600 hover:bg-purple-700 disabled:opacity-50 rounded-xl transition shadow-md"
+                  >
+                    {transferring ? (
+                      <>
+                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                        <span>Transferring Student...</span>
+                      </>
+                    ) : (
+                      <>
+                        <RefreshCw className="w-4 h-4" />
+                        <span>Confirm Course Transfer</span>
                       </>
                     )}
                   </button>

@@ -139,13 +139,13 @@ export default function AddClassPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                  Class Name (e.g. B.Tech CSE) *
+                  Class Name (e.g. MCA / MIT) *
                 </label>
                 <input
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="B.Tech CSE"
+                  placeholder="MCA / MIT"
                   className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
                   required
                 />

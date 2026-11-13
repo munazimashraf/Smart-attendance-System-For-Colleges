@@ -243,7 +243,7 @@ export default function CoursesPage() {
               No Courses Created Yet
             </h3>
             <p className="text-sm text-gray-500 max-w-md mx-auto">
-              Add your first course (e.g. MCA, B.Tech CSE) and subjects. Teachers can be assigned to each subject after adding!
+              Add your first course (e.g. MCA / MIT) and subjects. Teachers can be assigned to each subject after adding!
             </p>
             <button
               onClick={() => {
@@ -452,7 +452,7 @@ export default function CoursesPage() {
                       type="text"
                       value={courseName}
                       onChange={(e) => setCourseName(e.target.value)}
-                      placeholder="e.g. MCA, B.Tech CSE, M.Tech, BCA"
+                      placeholder="e.g. MCA / MIT, M.Tech, BCA"
                       required
                       className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-blue-500"
                     />

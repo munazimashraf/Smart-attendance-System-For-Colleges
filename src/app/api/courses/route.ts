@@ -112,7 +112,7 @@ export async function POST(request: NextRequest) {
     const { courseName, subject, section = "A", semester = 1, department } = body;
 
     if (!courseName || !courseName.trim()) {
-      return NextResponse.json({ error: "Course name is required (e.g. MCA, B.Tech CSE)" }, { status: 400 });
+      return NextResponse.json({ error: "Course name is required (e.g. MCA / MIT)" }, { status: 400 });
     }
     if (!subject || !subject.trim()) {
       return NextResponse.json({ error: "Subject name is required (e.g. DBMS, Operating Systems)" }, { status: 400 });

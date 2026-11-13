@@ -136,8 +136,8 @@ export default function BulkImportPage() {
     const timeCode = Date.now().toString().slice(-4);
     let sample = "firstName,lastName,email,registrationNumber,department,semester,course,password\n";
     for (let i = 1; i <= 100; i++) {
-      const roll = `CSE-${timeCode}-${String(i).padStart(3, "0")}`;
-      sample += `Student,${i},student_${roll.toLowerCase()}@university.edu,${roll},Computer Science,1,B.Tech CSE,Demo@123\n`;
+      const roll = `MCA-${timeCode}-${String(i).padStart(3, "0")}`;
+      sample += `Student,${i},student_${roll.toLowerCase()}@university.edu,${roll},Computer Science,1,MCA / MIT,Demo@123\n`;
     }
     setPastedData(sample);
     setTab("paste");
@@ -146,9 +146,9 @@ export default function BulkImportPage() {
 
   const downloadTemplate = () => {
     const template = `firstName,lastName,email,registrationNumber,department,semester,course,password
-Aamir,Khan,aamir.khan@university.edu,2024-CSE-01,Computer Science,1,B.Tech CSE,Demo@123
-Fatima,Zehra,fatima.zehra@university.edu,2024-CSE-02,Computer Science,1,B.Tech CSE,Demo@123
-Mohammad,Iqbal,iqbal.m@university.edu,2024-MCA-01,Computer Science,1,MCA,Demo@123`;
+Aamir,Khan,aamir.khan@university.edu,2024-MCA-01,Computer Science,1,MCA / MIT,Demo@123
+Fatima,Zehra,fatima.zehra@university.edu,2024-MCA-02,Computer Science,1,MCA / MIT,Demo@123
+Mohammad,Iqbal,iqbal.m@university.edu,2024-MCA-03,Computer Science,1,MCA / MIT,Demo@123`;
 
     const blob = new Blob([template], { type: "text/csv;charset=utf-8;" });
     const url = window.URL.createObjectURL(blob);
@@ -243,8 +243,8 @@ Mohammad,Iqbal,iqbal.m@university.edu,2024-MCA-01,Computer Science,1,MCA,Demo@12
               value={pastedData}
               onChange={(e) => setPastedData(e.target.value)}
               placeholder={`firstName,lastName,email,registrationNumber,department,semester,course,password
-Aamir,Khan,aamir@iust.ac.in,2024-CSE-01,Computer Science,1,B.Tech CSE,Demo@123
-Fatima,Zehra,fatima@iust.ac.in,2024-CSE-02,Computer Science,1,B.Tech CSE,Demo@123`}
+Aamir,Khan,aamir@iust.ac.in,2024-MCA-01,Computer Science,1,MCA / MIT,Demo@123
+Fatima,Zehra,fatima@iust.ac.in,2024-MCA-02,Computer Science,1,MCA / MIT,Demo@123`}
               className="w-full font-mono text-xs p-3.5 border border-gray-300 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-blue-500 dark:bg-slate-800 dark:text-white focus:outline-none"
             />
 

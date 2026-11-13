@@ -87,9 +87,19 @@ async function main() {
 
   const defaultPassword = await bcrypt.hash("Demo@123", 10);
   const department = "Computer Science";
-  const courseName = "B.Tech CSE / MCA";
+  const courseName = "MCA / MIT";
   const section = "A";
   const semester = 1;
+
+  // Migrate any previous class names
+  try {
+    await prisma.class.updateMany({
+      where: { name: "B.Tech CSE / MCA" },
+      data: { name: "MCA / MIT" },
+    });
+  } catch (_e) {
+    // Ignore migration error
+  }
 
   // 1. Department
   await prisma.department_Info.upsert({

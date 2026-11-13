@@ -94,9 +94,19 @@ export const OFFICIAL_TIMETABLE = {
 export async function syncOfficialTimetableToDatabase() {
   const defaultPassword = await bcrypt.hash("Demo@123", 10);
   const department = "Computer Science";
-  const courseName = "B.Tech CSE / MCA";
+  const courseName = "MCA / MIT";
   const section = "A";
   const semester = 1;
+
+  // Migrate any previous class names
+  try {
+    await prisma.class.updateMany({
+      where: { name: "B.Tech CSE / MCA" },
+      data: { name: "MCA / MIT" },
+    });
+  } catch (_e) {
+    // Ignore migration error if table doesn't exist yet
+  }
 
   // 1. Ensure all teachers from timetable exist in database
   const teachersList = [

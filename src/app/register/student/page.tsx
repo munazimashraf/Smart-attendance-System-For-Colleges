@@ -113,7 +113,7 @@ function StudentRegistrationContent() {
         phone: phone.trim() || null,
         department: department.trim(),
         semester: Number(semester),
-        courseName: courseName.trim() || "B.Tech CSE / MCA",
+        courseName: courseName.trim() || "MCA / MIT",
         password,
       };
 
@@ -122,7 +122,7 @@ function StudentRegistrationContent() {
         name: `${firstName} ${lastName}`,
         email,
         registrationNumber,
-        courseName: courseName.trim() || "B.Tech CSE / MCA",
+        courseName: courseName.trim() || "MCA / MIT",
         subjectsCount: selectedSubjects.length,
       });
       setSubmitted(true);
@@ -370,7 +370,7 @@ function StudentRegistrationContent() {
                 className="w-full pl-9 pr-3 py-2 text-sm border border-gray-200 dark:border-gray-700 rounded-xl dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none font-semibold"
               >
                 {courseOptions.length === 0 ? (
-                  <option value="B.Tech CSE / MCA">B.Tech CSE / MCA</option>
+                  <option value="MCA / MIT">MCA / MIT</option>
                 ) : (
                   courseOptions.map((c) => (
                     <option key={c.courseName} value={c.courseName}>

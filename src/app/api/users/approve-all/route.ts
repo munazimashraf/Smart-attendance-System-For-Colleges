@@ -32,7 +32,7 @@ export async function POST(_request: NextRequest) {
         data: { isActive: true },
       });
 
-      const courseName = student.subject || "B.Tech CSE / MCA";
+      const courseName = student.subject || "MCA / MIT";
       const courseClasses = await prisma.class.findMany({
         where: { name: courseName },
         select: { id: true },
