@@ -11,57 +11,44 @@ export async function POST(request: NextRequest) {
     const session = await getServerSession(authConfig);
 
     if (!session?.user?.id) {
-      return NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-      );
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const formData = await request.formData();
     const file = formData.get("file") as File;
 
     if (!file) {
-      return NextResponse.json(
-        { error: "No file provided" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "No file provided" }, { status: 400 });
     }
 
-    // Validate file type
     if (!file.type.startsWith("image/")) {
-      return NextResponse.json(
-        { error: "File must be an image" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "File must be an image" }, { status: 400 });
     }
 
-    // Validate file size (max 5MB)
     if (file.size > 5 * 1024 * 1024) {
-      return NextResponse.json(
-        { error: "File size must be less than 5MB" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "File size must be less than 5MB" }, { status: 400 });
     }
 
-    // Create avatars directory if it doesn't exist
-    const uploadsDir = join(process.cwd(), "public", "avatars");
-    try {
-      await mkdir(uploadsDir, { recursive: true });
-    } catch {
-      // Directory may already exist
-    }
-
-    // Generate unique filename
-    const filename = `${session.user.id}-${randomBytes(8).toString("hex")}-${Date.now()}${file.name.substring(file.name.lastIndexOf("."))}`;
-    const filepath = join(uploadsDir, filename);
-
-    // Convert file to buffer and write
     const bytes = await file.arrayBuffer();
-    await writeFile(filepath, Buffer.from(bytes));
+    const buffer = Buffer.from(bytes);
+
+    let avatarUrl = "";
+
+    // Try saving to filesystem (works on local / persistent servers)
+    try {
+      const uploadsDir = join(process.cwd(), "public", "avatars");
+      await mkdir(uploadsDir, { recursive: true });
+      const filename = `${session.user.id}-${randomBytes(8).toString("hex")}-${Date.now()}${file.name.substring(file.name.lastIndexOf("."))}`;
+      const filepath = join(uploadsDir, filename);
+      await writeFile(filepath, buffer);
+      avatarUrl = `/avatars/${filename}`;
+    } catch {
+      // Fallback for Vercel/serverless read-only filesystem: Store as base64 data URL
+      const base64 = buffer.toString("base64");
+      avatarUrl = `data:${file.type};base64,${base64}`;
+    }
 
     // Update user's avatar URL in database
-    const avatarUrl = `/avatars/${filename}`;
-    
     await prisma.user.update({
       where: { id: session.user.id },
       data: { avatar: avatarUrl },
@@ -69,12 +56,12 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       url: avatarUrl,
-      message: "Avatar uploaded successfully",
+      message: "Avatar updated successfully",
     });
-  } catch (error) {
+  } catch (error: any) {
     console.error("Avatar upload error:", error);
     return NextResponse.json(
-      { error: "Failed to upload avatar" },
+      { error: error?.message || "Failed to upload avatar" },
       { status: 500 }
     );
   }

@@ -23,7 +23,6 @@ import {
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import toast from "react-hot-toast";
-import { ProfileModal } from "@/components/profile-modal";
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -34,7 +33,6 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
   const pathname = usePathname();
   const { theme, setTheme } = useTheme();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [profileModalOpen, setProfileModalOpen] = useState(false);
 
   // Close mobile sidebar on route change
   useEffect(() => {
@@ -50,14 +48,14 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
     const roleItems: Record<string, any[]> = {
       HOD: [
         { label: "Courses & Subjects", href: "/hod/courses", icon: BookOpen },
-        { label: "Attendance", href: "/teacher/attendance", icon: Clock },
+        { label: "Take Attendance", href: "/teacher/attendance", icon: Clock },
         { label: "Bulk Import", href: "/hod/bulk-import", icon: Upload },
         { label: "Reports", href: "/teacher/reports", icon: FileText },
         { label: "Leave Requests", href: "/teacher/leaves", icon: FileText },
       ],
       ADMIN: [
         { label: "Courses & Subjects", href: "/hod/courses", icon: BookOpen },
-        { label: "Attendance", href: "/teacher/attendance", icon: Clock },
+        { label: "Take Attendance", href: "/teacher/attendance", icon: Clock },
         { label: "Bulk Import", href: "/hod/bulk-import", icon: Upload },
         { label: "Add Class & Time Slot", href: "/hod/add-class", icon: BookOpen },
         { label: "Manage Classes", href: "/hod/manage-classes", icon: BookOpen },
@@ -79,7 +77,11 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
       ],
     };
 
-    return [...baseItems, ...(roleItems[userRole] || [])];
+    return [
+      ...baseItems,
+      ...(roleItems[userRole] || []),
+      { label: "My Profile", href: "/profile", icon: User },
+    ];
   };
 
   // Mobile Bottom Navigation Bar shortcuts (phone-friendly)
@@ -89,7 +91,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
         { label: "Home", href: "/dashboard", icon: Home },
         { label: "Scan QR", href: "/student/attendance", icon: Clock },
         { label: "Leaves", href: "/student/leave", icon: FileText },
-        { label: "Profile", action: () => setProfileModalOpen(true), icon: User },
+        { label: "Profile", href: "/profile", icon: User },
       ];
     }
 
@@ -99,7 +101,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
         { label: "Attendance", href: "/teacher/attendance", icon: Clock },
         { label: "Classes", href: "/teacher/classes", icon: BookOpen },
         { label: "Reports", href: "/teacher/reports", icon: FileText },
-        { label: "Profile", action: () => setProfileModalOpen(true), icon: User },
+        { label: "Profile", href: "/profile", icon: User },
       ];
     }
 
@@ -109,7 +111,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
       { label: "Attendance", href: "/teacher/attendance", icon: Clock },
       { label: "Courses", href: "/hod/courses", icon: BookOpen },
       { label: "Import", href: "/hod/bulk-import", icon: Upload },
-      { label: "Profile", action: () => setProfileModalOpen(true), icon: User },
+      { label: "Profile", href: "/profile", icon: User },
     ];
   };
 
@@ -207,6 +209,15 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
 
         {/* Sidebar Footer Controls */}
         <div className="p-3 md:p-4 border-t border-gray-200 dark:border-gray-800 space-y-1">
+          <Link
+            href="/profile"
+            onClick={() => setSidebarOpen(false)}
+            className="w-full flex items-center gap-3 px-3.5 py-2.5 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-xl transition text-sm font-medium"
+          >
+            <User className="w-5 h-5 text-blue-600" />
+            {sidebarOpen && <span>My Profile</span>}
+          </Link>
+
           <button
             onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
             className="w-full flex items-center gap-3 px-3.5 py-2.5 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-xl transition text-sm font-medium"
@@ -260,7 +271,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
-            {/* Quick Dark Mode Toggle on Mobile */}
+            {/* Quick Dark Mode Toggle */}
             <button
               onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
               className="p-2 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white rounded-lg transition"
@@ -273,15 +284,18 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
               )}
             </button>
 
-            {/* Profile Avatar & Info */}
-            <button
-              onClick={() => setProfileModalOpen(true)}
+            {/* Profile Avatar & Info Link directly to /profile */}
+            <Link
+              href="/profile"
               className="flex items-center gap-2 p-1 rounded-full hover:ring-2 hover:ring-blue-500 transition"
+              title="Go to My Profile"
             >
               <img
                 src={
                   (session?.user as any)?.avatar ||
-                  `https://ui-avatars.com/api/?name=${session?.user?.name || "User"}&background=2563EB&color=fff`
+                  `https://ui-avatars.com/api/?name=${encodeURIComponent(
+                    session?.user?.name || "User"
+                  )}&background=2563EB&color=fff`
                 }
                 alt={session?.user?.name || "User"}
                 className="w-8 h-8 rounded-full border border-gray-200 dark:border-gray-700 object-cover"
@@ -289,7 +303,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
               <span className="hidden md:inline-block text-xs font-semibold text-gray-800 dark:text-gray-200 max-w-[120px] truncate">
                 {session?.user?.name}
               </span>
-            </button>
+            </Link>
           </div>
         </header>
 
@@ -302,20 +316,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
         <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-lg border-t border-gray-200 dark:border-gray-800 px-2 py-1.5 flex items-center justify-around shadow-lg">
           {mobileBottomItems.map((item, idx) => {
             const Icon = item.icon;
-            const active = item.href ? isActive(item.href) : false;
-
-            if (item.action) {
-              return (
-                <button
-                  key={idx}
-                  onClick={item.action}
-                  className="flex flex-col items-center justify-center flex-1 py-1 text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition"
-                >
-                  <Icon className="w-5 h-5" />
-                  <span className="text-[10px] font-semibold mt-0.5">{item.label}</span>
-                </button>
-              );
-            }
+            const active = isActive(item.href);
 
             return (
               <Link
@@ -340,9 +341,6 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
           })}
         </nav>
       </div>
-
-      {/* Profile Modal */}
-      <ProfileModal isOpen={profileModalOpen} onClose={() => setProfileModalOpen(false)} />
     </div>
   );
 }
