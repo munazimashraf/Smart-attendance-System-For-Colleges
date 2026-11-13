@@ -7,8 +7,8 @@ export async function GET(request: NextRequest) {
     const session = await auth();
     const role = (session?.user as any)?.role;
     
-    // Only ADMIN can manage users
-    if (role !== "ADMIN") {
+    // Only ADMIN or HOD can manage users
+    if (role !== "ADMIN" && role !== "HOD") {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
@@ -31,6 +31,33 @@ export async function GET(request: NextRequest) {
         subject: true,
         semester: true,
         role: true,
+        registrationNumber: true,
+        phone: true,
+        createdAt: true,
+        studentClasses: {
+          select: {
+            class: {
+              select: {
+                id: true,
+                name: true,
+                subject: true,
+                section: true,
+                department: true,
+                semester: true,
+              },
+            },
+          },
+        },
+        teacherClasses: {
+          select: {
+            id: true,
+            name: true,
+            subject: true,
+            section: true,
+            department: true,
+            semester: true,
+          },
+        },
       },
       orderBy: {
         createdAt: "desc",

@@ -14,24 +14,30 @@ export async function GET(request: NextRequest) {
     const department = searchParams.get("department");
     const semester = searchParams.get("semester");
     const includeStudents = searchParams.get("includeStudents") === "true";
+    const studentId = searchParams.get("studentId");
+    const all = searchParams.get("all") === "true";
 
     const where: any = {};
     if (department) where.department = department;
     if (semester) where.semester = parseInt(semester);
+    if (studentId) {
+      where.studentClasses = { some: { studentId } };
+    }
 
     // Filter by role
     const userRole = (session.user as any)?.role;
     const userId = (session.user as any)?.id;
     const userDepartment = (session.user as any)?.department;
     
-    if (userRole === "TEACHER") {
-      // The assignment is authoritative; department values can change independently.
-      where.teacherId = userId;
-    } else if (userRole === "HOD") {
-      // HODs see only their department's classes
-      where.department = userDepartment;
+    if (!all) {
+      if (userRole === "TEACHER") {
+        where.teacherId = userId;
+      } else if (userRole === "HOD" && !department) {
+        where.department = userDepartment;
+      } else if (userRole === "STUDENT" && !studentId) {
+        where.studentClasses = { some: { studentId: userId } };
+      }
     }
-    // ADMIN sees all classes
 
     const classes = await prisma.class.findMany({
       where,
@@ -81,7 +87,7 @@ export async function POST(request: NextRequest) {
   try {
     const session = await auth();
     const userRole = (session?.user as any)?.role;
-    if (userRole !== "ADMIN") {
+    if (userRole !== "ADMIN" && userRole !== "HOD") {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

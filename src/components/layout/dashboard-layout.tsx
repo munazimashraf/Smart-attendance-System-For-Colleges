@@ -52,6 +52,8 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
     const roleItems: Record<string, any[]> = {
       HOD: [
         { label: "Courses & Subjects", href: "/hod/courses", icon: BookOpen },
+        { label: "Manage Classes", href: "/hod/manage-classes", icon: BookOpen },
+        { label: "Manage Users", href: "/hod/manage-users", icon: Users },
         { label: "Take Attendance", href: "/teacher/attendance", icon: Clock },
         { label: "Bulk Import", href: "/hod/bulk-import", icon: Upload },
         { label: "Reports", href: "/teacher/reports", icon: FileText },
@@ -59,13 +61,13 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
       ],
       ADMIN: [
         { label: "Courses & Subjects", href: "/hod/courses", icon: BookOpen },
+        { label: "Manage Classes", href: "/hod/manage-classes", icon: BookOpen },
+        { label: "Manage Users", href: "/hod/manage-users", icon: Users },
+        { label: "Add Class & Time Slot", href: "/hod/add-class", icon: BookOpen },
         { label: "Take Attendance", href: "/teacher/attendance", icon: Clock },
         { label: "Bulk Import", href: "/hod/bulk-import", icon: Upload },
-        { label: "Add Class & Time Slot", href: "/hod/add-class", icon: BookOpen },
-        { label: "Manage Classes", href: "/hod/manage-classes", icon: BookOpen },
         { label: "Add Teacher", href: "/hod/add-teacher", icon: UserPlus },
         { label: "Add Student", href: "/hod/add-student", icon: Users },
-        { label: "Manage Users", href: "/hod/manage-users", icon: Users },
         { label: "Reports", href: "/teacher/reports", icon: FileText },
       ],
       TEACHER: [
@@ -77,6 +79,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
       ],
       STUDENT: [
         { label: "Scan Attendance", href: "/student/attendance", icon: Clock },
+        { label: "My Classes & Allotment", href: "/student/classes", icon: BookOpen },
         { label: "Leave Request", href: "/student/leave", icon: FileText },
       ],
     };
@@ -93,9 +96,9 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
     if (userRole === "STUDENT") {
       return [
         { label: "Home", href: "/dashboard", icon: Home },
+        { label: "My Classes", href: "/student/classes", icon: BookOpen },
         { label: "Timetable", href: "/timetable", icon: Calendar },
         { label: "Scan QR", href: "/student/attendance", icon: Clock },
-        { label: "Leaves", href: "/student/leave", icon: FileText },
         { label: "Profile", href: "/profile", icon: User },
       ];
     }

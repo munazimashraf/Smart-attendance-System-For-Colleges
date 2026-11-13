@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
+import bcrypt from "bcrypt";
 
 // Delete a user
 export async function DELETE(
@@ -11,7 +12,8 @@ export async function DELETE(
     const session = await auth();
     const role = (session?.user as any)?.role;
     
-    if (role !== "ADMIN") {
+    // Admin or HOD can manage users
+    if (role !== "ADMIN" && role !== "HOD") {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
@@ -61,7 +63,7 @@ export async function DELETE(
   }
 }
 
-// Update a user
+// Update a user & their class/course allotments
 export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -70,7 +72,7 @@ export async function PUT(
     const session = await auth();
     const role = (session?.user as any)?.role;
     
-    if (role !== "ADMIN") {
+    if (role !== "ADMIN" && role !== "HOD") {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
@@ -78,18 +80,88 @@ export async function PUT(
     const body = await request.json();
     
     // Extract editable fields
-    const { firstName, lastName, email, department, subject, semester } = body;
+    const {
+      firstName,
+      lastName,
+      email,
+      department,
+      subject,
+      semester,
+      registrationNumber,
+      phone,
+      role: newRole,
+      password,
+      assignedClassIds, // array of class IDs
+      assignedCourseName, // string course name
+    } = body;
 
-    const updatedUser = await prisma.user.update({
+    const updateData: any = {};
+    if (firstName !== undefined) updateData.firstName = firstName;
+    if (lastName !== undefined) updateData.lastName = lastName;
+    if (email !== undefined) updateData.email = email;
+    if (department !== undefined) updateData.department = department;
+    if (subject !== undefined) updateData.subject = subject || null;
+    if (semester !== undefined) updateData.semester = semester ? Number(semester) : null;
+    if (registrationNumber !== undefined) updateData.registrationNumber = registrationNumber ? registrationNumber.trim() : null;
+    if (phone !== undefined) updateData.phone = phone ? phone.trim() : null;
+    if (newRole && ["STUDENT", "TEACHER", "ADMIN", "HOD"].includes(newRole)) {
+      updateData.role = newRole;
+    }
+
+    // Set/Reset password
+    if (password && typeof password === "string" && password.trim().length > 0) {
+      updateData.password = await bcrypt.hash(password.trim(), 10);
+    }
+
+    // Update user record
+    await prisma.user.update({
       where: { id },
-      data: {
-        firstName,
-        lastName,
-        email,
-        department,
-        subject: subject || null,
-        semester: semester ? Number(semester) : null,
-      },
+      data: updateData,
+    });
+
+    // Handle class allotments
+    if (Array.isArray(assignedClassIds)) {
+      // Synchronize student class enrollments
+      await prisma.studentClass.deleteMany({
+        where: { studentId: id },
+      });
+      if (assignedClassIds.length > 0) {
+        const uniqueIds = Array.from(new Set(assignedClassIds)) as string[];
+        await prisma.studentClass.createMany({
+          data: uniqueIds.map((cid) => ({
+            studentId: id,
+            classId: cid,
+          })),
+        });
+      }
+    } else if (assignedCourseName && typeof assignedCourseName === "string") {
+      // Find all classes associated with this course name
+      const courseClasses = await prisma.class.findMany({
+        where: { name: assignedCourseName },
+        select: { id: true },
+      });
+      if (courseClasses.length > 0) {
+        for (const cls of courseClasses) {
+          await prisma.studentClass.upsert({
+            where: {
+              studentId_classId: {
+                studentId: id,
+                classId: cls.id,
+              },
+            },
+            create: {
+              studentId: id,
+              classId: cls.id,
+            },
+            update: {},
+          });
+        }
+      }
+    }
+
+    // Return the updated user with full allotment details
+    const updatedUser = await prisma.user.findUnique({
+      where: { id },
       select: {
         id: true,
         firstName: true,
@@ -99,12 +171,44 @@ export async function PUT(
         subject: true,
         semester: true,
         role: true,
-      }
+        registrationNumber: true,
+        phone: true,
+        studentClasses: {
+          select: {
+            class: {
+              select: {
+                id: true,
+                name: true,
+                subject: true,
+                section: true,
+                department: true,
+                semester: true,
+              },
+            },
+          },
+        },
+        teacherClasses: {
+          select: {
+            id: true,
+            name: true,
+            subject: true,
+            section: true,
+            department: true,
+            semester: true,
+          },
+        },
+      },
     });
 
     return NextResponse.json(updatedUser);
-  } catch (error) {
+  } catch (error: any) {
     console.error("Update user error:", error);
+    if (error.code === "P2002") {
+      return NextResponse.json(
+        { error: "Email or Roll Number is already registered to another user." },
+        { status: 400 }
+      );
+    }
     return NextResponse.json(
       { error: "Internal server error" },
       { status: 500 }
