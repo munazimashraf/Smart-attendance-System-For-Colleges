@@ -93,10 +93,10 @@ export default function BulkImportPage() {
   };
 
   const downloadTemplate = () => {
-    const template = `firstName,lastName,email,registrationNumber,department,semester,password
-John,Doe,john.doe@university.edu,S2024001,CSE,1,Demo@123
-Jane,Smith,jane.smith@university.edu,S2024002,CSE,1,Demo@123
-Bob,Johnson,bob.johnson@university.edu,S2024003,ECE,2,Demo@123`;
+    const template = `firstName,lastName,email,registrationNumber,department,semester,course,password
+John,Doe,john.doe@university.edu,2024-MCA-01,CSE,1,MCA,Demo@123
+Jane,Smith,jane.smith@university.edu,2024-MCA-02,CSE,1,MCA,Demo@123
+Bob,Johnson,bob.johnson@university.edu,2024-CSE-03,CSE,1,B.Tech CSE,Demo@123`;
 
     const blob = new Blob([template], { type: "text/csv" });
     const url = window.URL.createObjectURL(blob);

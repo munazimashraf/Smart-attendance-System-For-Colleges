@@ -13,6 +13,7 @@ interface StudentRow {
   department?: string;
   semester?: string;
   password?: string;
+  course?: string;
 }
 
 export async function POST(request: NextRequest) {
@@ -117,6 +118,34 @@ export async function POST(request: NextRequest) {
             isActive: true,
           },
         });
+
+        // If course is provided, automatically enroll student into all course classes
+        if (row.course && row.course.trim()) {
+          const courseClasses = await prisma.class.findMany({
+            where: { name: row.course.trim() },
+            select: { id: true },
+          });
+
+          if (courseClasses.length > 0) {
+            await Promise.all(
+              courseClasses.map((c) =>
+                prisma.studentClass.upsert({
+                  where: {
+                    studentId_classId: {
+                      studentId: student.id,
+                      classId: c.id,
+                    },
+                  },
+                  update: {},
+                  create: {
+                    studentId: student.id,
+                    classId: c.id,
+                  },
+                })
+              )
+            );
+          }
+        }
 
         results.success++;
         results.created.push({
