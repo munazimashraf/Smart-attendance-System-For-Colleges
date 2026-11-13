@@ -357,8 +357,17 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
         </header>
 
         {/* Scrollable Page Body with padding-bottom for mobile bottom bar */}
-        <main className="flex-1 overflow-y-auto overscroll-contain">
-          <div className="p-3.5 sm:p-5 md:p-6 pb-24 md:pb-8 max-w-7xl mx-auto">{children}</div>
+        <main className="flex-1 overflow-y-auto overscroll-contain flex flex-col justify-between">
+          <div className="p-3.5 sm:p-5 md:p-6 pb-6 max-w-7xl mx-auto w-full flex-1">
+            {children}
+          </div>
+
+          {/* Footer watermark */}
+          <footer className="w-full py-2.5 pb-20 md:pb-3 text-center border-t border-gray-100 dark:border-gray-800/60 bg-transparent">
+            <p className="text-[10px] tracking-wider uppercase font-semibold text-gray-400 dark:text-gray-500">
+              Developed By <span className="text-gray-600 dark:text-gray-300 font-bold">MUNAZIM ASHRAF BHAT</span>
+            </p>
+          </footer>
         </main>
 
         {/* MOBILE BOTTOM NAVIGATION BAR (Fixed at bottom on phones) */}
