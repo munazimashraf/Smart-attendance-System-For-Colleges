@@ -99,7 +99,7 @@ export async function GET() {
   }
 }
 
-// Create a new course / subject WITHOUT requiring a teacher
+// Create a new course / subject with optional initial teacher and timetable slots
 export async function POST(request: NextRequest) {
   try {
     const session = await auth() as { user?: { role?: string; id?: string; department?: string } } | null;
@@ -109,7 +109,15 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { courseName, subject, section = "A", semester = 1, department } = body;
+    const {
+      courseName,
+      subject,
+      section = "A",
+      semester = 1,
+      department,
+      teacherId,
+      slots = [],
+    } = body;
 
     if (!courseName || !courseName.trim()) {
       return NextResponse.json({ error: "Course name is required (e.g. MCA / MIT)" }, { status: 400 });
@@ -118,25 +126,33 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Subject name is required (e.g. DBMS, Operating Systems)" }, { status: 400 });
     }
 
-    // Default teacher to the current user (admin) so database FK is satisfied,
-    // but the system marks it as Unassigned until admin explicitly assigns a real teacher.
-    const defaultTeacherId = session?.user?.id;
-    if (!defaultTeacherId) {
+    // Default teacher fallback to admin session user if no teacher was assigned yet
+    let assignedTeacherId = session?.user?.id;
+    if (teacherId && typeof teacherId === "string" && teacherId.trim()) {
+      const teacherExists = await prisma.user.findFirst({
+        where: { id: teacherId.trim(), role: "TEACHER" },
+      });
+      if (teacherExists) {
+        assignedTeacherId = teacherExists.id;
+      }
+    }
+
+    if (!assignedTeacherId) {
       return NextResponse.json({ error: "User session invalid" }, { status: 401 });
     }
 
     const dept = department || session?.user?.department || "CSE";
 
-    // Standard default slot
-    const slotList = [
-      { dayOfWeek: 1, startTime: "10:00", endTime: "11:00", room: "Room 101" },
-    ];
+    // Build slots array or use a default slot if empty
+    const slotList = Array.isArray(slots) && slots.length > 0
+      ? slots
+      : [{ dayOfWeek: 1, startTime: "10:00", endTime: "11:00", room: "Room 101" }];
 
     const timetableData = slotList.map((s: any) => ({
       dayOfWeek: Number(s.dayOfWeek ?? 1),
       startTime: timeOnly(s.startTime || "10:00"),
       endTime: timeOnly(s.endTime || "11:00"),
-      room: s.room || null,
+      room: s.room ? String(s.room).trim() : null,
     }));
 
     const newClass = await prisma.$transaction(async (tx) => {
@@ -147,14 +163,14 @@ export async function POST(request: NextRequest) {
           section: section.trim() || "A",
           department: dept,
           semester: Number(semester) || 1,
-          teacherId: defaultTeacherId,
+          teacherId: assignedTeacherId,
         },
       });
 
       await tx.timetable.createMany({
         data: timetableData.map((slot: any) => ({
           classId: created.id,
-          teacherId: defaultTeacherId,
+          teacherId: assignedTeacherId,
           dayOfWeek: slot.dayOfWeek,
           startTime: slot.startTime,
           endTime: slot.endTime,
@@ -179,50 +195,86 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// Assign / Change teacher for a specific subject
+// Assign / Change teacher and/or timetable slots for a specific subject
 export async function PUT(request: NextRequest) {
   try {
     const session = await auth() as { user?: { role?: string; id?: string } } | null;
     const userRole = session?.user?.role;
     if (userRole !== "ADMIN" && userRole !== "HOD") {
-      return NextResponse.json({ error: "Only admins and HODs can assign teachers" }, { status: 403 });
+      return NextResponse.json({ error: "Only admins and HODs can modify course subjects" }, { status: 403 });
     }
 
-    const { classId, teacherId } = await request.json();
+    const { classId, teacherId, slots } = await request.json();
 
-    if (!classId || !teacherId) {
-      return NextResponse.json({ error: "classId and teacherId are required" }, { status: 400 });
+    if (!classId) {
+      return NextResponse.json({ error: "classId is required" }, { status: 400 });
     }
 
-    const teacher = await prisma.user.findUnique({
-      where: { id: teacherId },
-      select: { id: true, firstName: true, lastName: true, role: true },
+    const existingClass = await prisma.class.findUnique({
+      where: { id: classId },
+      include: { timetableEntries: true },
     });
 
-    if (!teacher || teacher.role !== "TEACHER") {
-      return NextResponse.json({ error: "Selected user is not a valid teacher" }, { status: 400 });
+    if (!existingClass) {
+      return NextResponse.json({ error: "Class/Subject not found" }, { status: 404 });
     }
 
-    // Update class teacher and all timetable entries for this class
-    await prisma.$transaction([
-      prisma.class.update({
-        where: { id: classId },
-        data: { teacherId },
-      }),
-      prisma.timetable.updateMany({
-        where: { classId },
-        data: { teacherId },
-      }),
-    ]);
+    let activeTeacherId = existingClass.teacherId;
+
+    if (teacherId) {
+      const teacher = await prisma.user.findUnique({
+        where: { id: teacherId },
+        select: { id: true, firstName: true, lastName: true, role: true },
+      });
+
+      if (!teacher || teacher.role !== "TEACHER") {
+        return NextResponse.json({ error: "Selected user is not a valid teacher" }, { status: 400 });
+      }
+      activeTeacherId = teacher.id;
+    }
+
+    await prisma.$transaction(async (tx) => {
+      // 1. Update teacher if specified
+      if (teacherId && activeTeacherId) {
+        await tx.class.update({
+          where: { id: classId },
+          data: { teacherId: activeTeacherId },
+        });
+      }
+
+      // 2. If slots array is provided, replace timetable entries
+      if (Array.isArray(slots) && slots.length > 0) {
+        await tx.timetable.deleteMany({ where: { classId } });
+
+        const timetableData = slots.map((s: any) => ({
+          classId,
+          teacherId: activeTeacherId,
+          dayOfWeek: Number(s.dayOfWeek ?? 1),
+          startTime: timeOnly(s.startTime || "10:00"),
+          endTime: timeOnly(s.endTime || "11:00"),
+          room: s.room ? String(s.room).trim() : null,
+        }));
+
+        await tx.timetable.createMany({
+          data: timetableData,
+        });
+      } else if (teacherId && activeTeacherId) {
+        // Just update teacherId on existing timetable entries
+        await tx.timetable.updateMany({
+          where: { classId },
+          data: { teacherId: activeTeacherId },
+        });
+      }
+    });
 
     return NextResponse.json({
       success: true,
-      message: `Teacher ${teacher.firstName} ${teacher.lastName} assigned successfully!`,
+      message: `Course subject updated successfully!`,
     });
   } catch (error: any) {
-    console.error("Assign teacher error:", error);
+    console.error("Assign teacher / update slots error:", error);
     return NextResponse.json(
-      { error: error?.message || "Failed to assign teacher" },
+      { error: error?.message || "Failed to update subject" },
       { status: 500 }
     );
   }

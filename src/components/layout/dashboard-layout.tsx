@@ -70,7 +70,6 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
         { label: "Question Bank", href: "/questions", icon: HelpCircle },
         { label: "Courses & Subjects", href: "/hod/courses", icon: BookOpen },
         { label: "Manage Classes", href: "/hod/manage-classes", icon: BookOpen },
-        { label: "Add Class & Time Slot", href: "/hod/add-class", icon: BookOpen },
         { label: "Add Teacher", href: "/hod/add-teacher", icon: UserPlus },
         { label: "Add Student", href: "/hod/add-student", icon: Users },
         { label: "Attendance Reports", href: "/teacher/reports", icon: FileText },
