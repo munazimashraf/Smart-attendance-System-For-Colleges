@@ -6,6 +6,7 @@ import { getTimeMinutes, formatTimeOnly } from "@/lib/timetable";
 export const dynamic = "force-dynamic";
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
+const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function getNextOccurrence(dayOfWeek: number, startTime: Date, now: Date) {
   // Use local day-of-week so the comparison is done in the user's timezone
@@ -73,18 +74,23 @@ export async function GET(_request: NextRequest) {
     const now = new Date();
     const upcoming = classes
       .flatMap((classRecord) =>
-        classRecord.timetableEntries.map((slot) => ({
-          id: slot.id,
-          classId: classRecord.id,
-          className: classRecord.name,
-          section: classRecord.section,
-          subject: classRecord.subject,
-          room: slot.room,
-          dayOfWeek: slot.dayOfWeek,
-          startTime: getNextOccurrence(slot.dayOfWeek, slot.startTime, now),
-          endTime: slot.endTime,
-          timeString: `${formatTimeOnly(slot.startTime)} - ${formatTimeOnly(slot.endTime)}`,
-        }))
+        classRecord.timetableEntries.map((slot) => {
+          const nextStart = getNextOccurrence(slot.dayOfWeek, slot.startTime, now);
+          const dayName = DAY_SHORT[slot.dayOfWeek] || DAY_SHORT[nextStart.getDay()];
+          return {
+            id: slot.id,
+            classId: classRecord.id,
+            className: classRecord.name,
+            section: classRecord.section,
+            subject: classRecord.subject,
+            room: slot.room,
+            dayOfWeek: slot.dayOfWeek,
+            dayName,
+            startTime: nextStart,
+            endTime: slot.endTime,
+            timeString: `${formatTimeOnly(slot.startTime)} - ${formatTimeOnly(slot.endTime)}`,
+          };
+        })
       )
       .sort((a, b) => a.startTime.getTime() - b.startTime.getTime())
       .slice(0, 3)

@@ -10,8 +10,24 @@ interface UpcomingClass {
   section: string;
   subject: string;
   room: string | null;
+  dayOfWeek?: number;
+  dayName?: string;
   startTime: string;
   timeString?: string;
+}
+
+const SHORT_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function getShortDay(item: UpcomingClass): string {
+  if (item.dayName) return item.dayName;
+  if (typeof item.dayOfWeek === "number" && SHORT_DAYS[item.dayOfWeek]) {
+    return SHORT_DAYS[item.dayOfWeek];
+  }
+  const date = new Date(item.startTime);
+  if (!isNaN(date.getTime())) {
+    return SHORT_DAYS[date.getDay()];
+  }
+  return "";
 }
 
 function formatRemaining(milliseconds: number) {
@@ -55,6 +71,9 @@ export function UpcomingClassBanner() {
   const currentClass = upcomingClasses[0] || null;
   const nextClass = upcomingClasses[1] || null;
 
+  const currentDay = currentClass ? getShortDay(currentClass) : "";
+  const nextDay = nextClass ? getShortDay(nextClass) : "";
+
   useEffect(() => {
     if (!currentClass) {
       setRemaining(null);
@@ -85,6 +104,11 @@ export function UpcomingClassBanner() {
             <span className="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/40 px-2.5 py-0.5 rounded-full">
               Upcoming Class
             </span>
+            {currentDay && (
+              <span className="text-xs font-bold text-blue-700 dark:text-blue-300 bg-blue-100/70 dark:bg-blue-950/70 px-2 py-0.5 rounded-md">
+                {currentDay}
+              </span>
+            )}
             {currentClass.timeString && (
               <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">
                 {currentClass.timeString}
@@ -141,6 +165,11 @@ export function UpcomingClassBanner() {
           </div>
 
           <div className="flex items-center gap-2.5 text-gray-600 dark:text-gray-300 flex-shrink-0">
+            {nextDay && (
+              <span className="font-bold text-[11px] text-purple-700 dark:text-purple-300 bg-purple-100/70 dark:bg-purple-950/60 px-2 py-0.5 rounded">
+                {nextDay}
+              </span>
+            )}
             {nextClass.timeString && (
               <span className="font-semibold bg-gray-100 dark:bg-slate-800 px-2 py-0.5 rounded">
                 {nextClass.timeString}

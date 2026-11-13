@@ -8,7 +8,7 @@ import axios from "axios";
 import { UpcomingClassBanner } from "@/components/upcoming-class-banner";
 import { getTimeMinutes } from "@/lib/timetable";
 
-const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function getUpcomingClasses(classes: any[]) {
   const now = new Date();
