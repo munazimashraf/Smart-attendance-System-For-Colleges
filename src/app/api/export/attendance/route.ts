@@ -86,10 +86,10 @@ export async function POST(request: NextRequest) {
     } else {
       return generateExcel(formattedData);
     }
-  } catch (error) {
+  } catch (error: any) {
     console.error("Export attendance error:", error);
     return NextResponse.json(
-      { error: "Failed to export attendance" },
+      { error: "Failed to export attendance", detail: error?.message || String(error) },
       { status: 500 }
     );
   }
