@@ -3,6 +3,8 @@ import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import bcrypt from "bcrypt";
 
+export const dynamic = "force-dynamic";
+
 // Delete a user
 export async function DELETE(
   _request: NextRequest,

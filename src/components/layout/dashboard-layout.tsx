@@ -116,8 +116,8 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
     // ADMIN or HOD
     return [
       { label: "Home", href: "/dashboard", icon: Home },
+      { label: "Users", href: "/hod/manage-users", icon: Users },
       { label: "Timetable", href: "/timetable", icon: Calendar },
-      { label: "Attendance", href: "/teacher/attendance", icon: Clock },
       { label: "Courses", href: "/hod/courses", icon: BookOpen },
       { label: "Profile", href: "/profile", icon: User },
     ];

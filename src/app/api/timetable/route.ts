@@ -4,6 +4,8 @@ import { auth } from "@/lib/auth";
 import { timeOnly } from "@/lib/timetable";
 import bcrypt from "bcrypt";
 
+export const dynamic = "force-dynamic";
+
 // Predefined official departmental schedule data from the uploaded timetable
 export const OFFICIAL_TIMETABLE = {
   periods: [
@@ -89,26 +91,199 @@ export const OFFICIAL_TIMETABLE = {
   ],
 };
 
-export async function GET() {
-  try {
-    const session = await auth();
-    if (!session?.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+export async function syncOfficialTimetableToDatabase() {
+  const defaultPassword = await bcrypt.hash("Demo@123", 10);
+  const department = "Computer Science";
+  const courseName = "B.Tech CSE / MCA";
+  const section = "A";
+  const semester = 1;
+
+  // 1. Ensure all teachers from timetable exist in database
+  const teachersList = [
+    { firstName: "Dr. Shafia", lastName: "", email: "shafia@iust.ac.in" },
+    { firstName: "Dr. Shabana N.", lastName: "Rasool", email: "shabana.rasool@iust.ac.in" },
+    { firstName: "Dr. Umar", lastName: "Mir", email: "umar.mir@iust.ac.in" },
+    { firstName: "Dr. Mujtaba A.", lastName: "Qureshi", email: "mujtaba.qureshi@iust.ac.in" },
+    { firstName: "Dr. Yasir", lastName: "Rashid", email: "yasir.rashid@iust.ac.in" },
+    { firstName: "Dr. Farooq", lastName: "Ayoub", email: "farooq.ayoub@iust.ac.in" },
+    { firstName: "Faculty", lastName: "Mentor", email: "mentor@iust.ac.in" },
+  ];
+
+  const teacherMap = new Map<string, string>(); // Name -> User ID
+
+  for (const t of teachersList) {
+    let user = await prisma.user.findFirst({
+      where: { email: t.email },
+    });
+
+    if (!user) {
+      user = await prisma.user.create({
+        data: {
+          firstName: t.firstName,
+          lastName: t.lastName,
+          email: t.email,
+          password: defaultPassword,
+          role: "TEACHER",
+          department,
+          isActive: true,
+        },
+      });
     }
 
-    // Also fetch any live timetable entries stored in database
-    const dbEntries = await prisma.timetable.findMany({
-      where: { isActive: true },
-      include: {
-        class: {
-          select: { id: true, name: true, subject: true, section: true, semester: true },
-        },
-        teacher: {
-          select: { id: true, firstName: true, lastName: true, email: true },
-        },
+    teacherMap.set(t.firstName.toLowerCase(), user.id);
+    if (t.lastName) {
+      teacherMap.set(`${t.firstName} ${t.lastName}`.toLowerCase(), user.id);
+    }
+  }
+
+  const getTeacherId = (name: string): string => {
+    const clean = name.toLowerCase().trim();
+    for (const [k, v] of teacherMap.entries()) {
+      if (clean.includes(k) || k.includes(clean)) return v;
+    }
+    return teacherMap.values().next().value as string;
+  };
+
+  // 2. Ensure Classes exist for each unique subject
+  const classMap = new Map<string, string>(); // Subject -> Class ID
+  const uniqueSubjects = new Set<string>();
+
+  for (const d of OFFICIAL_TIMETABLE.days) {
+    for (const s of d.slots) {
+      if (!s.isLunch && s.subject) {
+        uniqueSubjects.add(s.subject);
+      }
+    }
+  }
+
+  for (const subject of uniqueSubjects) {
+    let assignedTeacher = "Dr. Shafia";
+    for (const d of OFFICIAL_TIMETABLE.days) {
+      const slot = d.slots.find((sl) => sl.subject === subject && sl.teacher);
+      if (slot?.teacher) {
+        assignedTeacher = slot.teacher;
+        break;
+      }
+    }
+
+    const teacherId = getTeacherId(assignedTeacher);
+
+    let cls = await prisma.class.findFirst({
+      where: {
+        name: courseName,
+        section,
+        subject,
+        department,
       },
-      orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }],
     });
+
+    if (!cls) {
+      cls = await prisma.class.create({
+        data: {
+          name: courseName,
+          section,
+          subject,
+          department,
+          semester,
+          teacherId,
+        },
+      });
+    } else if (cls.teacherId !== teacherId) {
+      cls = await prisma.class.update({
+        where: { id: cls.id },
+        data: { teacherId },
+      });
+    }
+
+    classMap.set(subject, cls.id);
+  }
+
+  // 3. Clear old timetable slots for this course and create the new official timetable slots
+  const classIds = Array.from(classMap.values());
+  await prisma.timetable.deleteMany({
+    where: {
+      classId: { in: classIds },
+    },
+  });
+
+  const periodTimes: Record<string, { start: string; end: string }> = {
+    1: { start: "09:40", end: "10:30" },
+    2: { start: "10:30", end: "11:20" },
+    3: { start: "11:20", end: "12:10" },
+    4: { start: "12:10", end: "13:00" },
+    5: { start: "13:55", end: "14:45" },
+    "6-7": { start: "14:45", end: "16:25" },
+  };
+
+  let createdSlotsCount = 0;
+
+  for (const d of OFFICIAL_TIMETABLE.days) {
+    for (const s of d.slots) {
+      if (s.isLunch || !s.subject || !classMap.has(s.subject)) continue;
+
+      const classId = classMap.get(s.subject)!;
+      const teacherId = s.teacher ? getTeacherId(s.teacher) : getTeacherId("Dr. Shafia");
+      const times = periodTimes[String(s.period)] || { start: "09:40", end: "10:30" };
+
+      try {
+        await prisma.timetable.create({
+          data: {
+            classId,
+            teacherId,
+            dayOfWeek: d.dayOfWeek,
+            startTime: timeOnly(times.start),
+            endTime: timeOnly(times.end),
+            room: s.room || "R-24 AB-1",
+            building: s.room?.includes("Lab") ? "DoCS Lab" : "AB-1",
+            isActive: true,
+          },
+        });
+        createdSlotsCount++;
+      } catch (_e) {
+        // Skip slot collision if any
+      }
+    }
+  }
+
+  return { classesCount: uniqueSubjects.size, slotsCount: createdSlotsCount };
+}
+
+export async function GET() {
+  try {
+    let dbEntries: any[] = [];
+    try {
+      dbEntries = await prisma.timetable.findMany({
+        where: { isActive: true },
+        include: {
+          class: {
+            select: { id: true, name: true, subject: true, section: true, semester: true },
+          },
+          teacher: {
+            select: { id: true, firstName: true, lastName: true, email: true },
+          },
+        },
+        orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }],
+      });
+
+      // Auto-sync once if database has no timetable entries yet
+      if (dbEntries.length === 0) {
+        await syncOfficialTimetableToDatabase();
+        dbEntries = await prisma.timetable.findMany({
+          where: { isActive: true },
+          include: {
+            class: {
+              select: { id: true, name: true, subject: true, section: true, semester: true },
+            },
+            teacher: {
+              select: { id: true, firstName: true, lastName: true, email: true },
+            },
+          },
+          orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }],
+        });
+      }
+    } catch (dbErr) {
+      console.error("Database timetable read error, using official fallback:", dbErr);
+    }
 
     return NextResponse.json({
       schedule: OFFICIAL_TIMETABLE,
@@ -116,10 +291,10 @@ export async function GET() {
     });
   } catch (error: any) {
     console.error("Timetable fetch error:", error);
-    return NextResponse.json(
-      { error: "Failed to load timetable", detail: error?.message },
-      { status: 500 }
-    );
+    return NextResponse.json({
+      schedule: OFFICIAL_TIMETABLE,
+      dbEntries: [],
+    });
   }
 }
 
@@ -127,176 +302,17 @@ export async function GET() {
 export async function POST(_request: NextRequest) {
   try {
     const session = await auth();
-    if (!session?.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const userRole = (session.user as any).role;
+    const userRole = (session?.user as any)?.role;
     if (userRole !== "ADMIN" && userRole !== "HOD" && userRole !== "TEACHER") {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const defaultPassword = await bcrypt.hash("Demo@123", 10);
-    const department = "Computer Science";
-    const courseName = "B.Tech CSE / MCA";
-    const section = "A";
-    const semester = 1;
-
-    // 1. Ensure all teachers from timetable exist in database
-    const teachersList = [
-      { firstName: "Dr. Shafia", lastName: "", email: "shafia@iust.ac.in" },
-      { firstName: "Dr. Shabana N.", lastName: "Rasool", email: "shabana.rasool@iust.ac.in" },
-      { firstName: "Dr. Umar", lastName: "Mir", email: "umar.mir@iust.ac.in" },
-      { firstName: "Dr. Mujtaba A.", lastName: "Qureshi", email: "mujtaba.qureshi@iust.ac.in" },
-      { firstName: "Dr. Yasir", lastName: "Rashid", email: "yasir.rashid@iust.ac.in" },
-      { firstName: "Dr. Farooq", lastName: "Ayoub", email: "farooq.ayoub@iust.ac.in" },
-      { firstName: "Faculty", lastName: "Mentor", email: "mentor@iust.ac.in" },
-    ];
-
-    const teacherMap = new Map<string, string>(); // Name -> User ID
-
-    for (const t of teachersList) {
-      let user = await prisma.user.findFirst({
-        where: { email: t.email },
-      });
-
-      if (!user) {
-        user = await prisma.user.create({
-          data: {
-            firstName: t.firstName,
-            lastName: t.lastName,
-            email: t.email,
-            password: defaultPassword,
-            role: "TEACHER",
-            department,
-            isActive: true,
-          },
-        });
-      }
-
-      teacherMap.set(t.firstName.toLowerCase(), user.id);
-      if (t.lastName) {
-        teacherMap.set(`${t.firstName} ${t.lastName}`.toLowerCase(), user.id);
-      }
-    }
-
-    // Helper to find teacherId
-    const getTeacherId = (name: string): string => {
-      const clean = name.toLowerCase().trim();
-      for (const [k, v] of teacherMap.entries()) {
-        if (clean.includes(k) || k.includes(clean)) return v;
-      }
-      return (teacherMap.values().next().value as string) || (session.user as any).id;
-    };
-
-    // 2. Ensure Classes exist for each unique subject
-    const classMap = new Map<string, string>(); // Subject -> Class ID
-    const uniqueSubjects = new Set<string>();
-
-    for (const d of OFFICIAL_TIMETABLE.days) {
-      for (const s of d.slots) {
-        if (!s.isLunch && s.subject) {
-          uniqueSubjects.add(s.subject);
-        }
-      }
-    }
-
-    for (const subject of uniqueSubjects) {
-      // Find matching teacher
-      let assignedTeacher = "Dr. Shafia";
-      for (const d of OFFICIAL_TIMETABLE.days) {
-        const slot = d.slots.find((sl) => sl.subject === subject && sl.teacher);
-        if (slot?.teacher) {
-          assignedTeacher = slot.teacher;
-          break;
-        }
-      }
-
-      const teacherId = getTeacherId(assignedTeacher);
-
-      let cls = await prisma.class.findFirst({
-        where: {
-          name: courseName,
-          section,
-          subject,
-          department,
-        },
-      });
-
-      if (!cls) {
-        cls = await prisma.class.create({
-          data: {
-            name: courseName,
-            section,
-            subject,
-            department,
-            semester,
-            teacherId,
-          },
-        });
-      } else if (cls.teacherId !== teacherId) {
-        cls = await prisma.class.update({
-          where: { id: cls.id },
-          data: { teacherId },
-        });
-      }
-
-      classMap.set(subject, cls.id);
-    }
-
-    // 3. Clear old timetable slots for this course and create the new official timetable slots
-    const classIds = Array.from(classMap.values());
-    await prisma.timetable.deleteMany({
-      where: {
-        classId: { in: classIds },
-      },
-    });
-
-    // Create slots
-    const periodTimes: Record<string, { start: string; end: string }> = {
-      1: { start: "09:40", end: "10:30" },
-      2: { start: "10:30", end: "11:20" },
-      3: { start: "11:20", end: "12:10" },
-      4: { start: "12:10", end: "13:00" },
-      5: { start: "13:55", end: "14:45" },
-      "6-7": { start: "14:45", end: "16:25" },
-    };
-
-    let createdSlotsCount = 0;
-
-    for (const d of OFFICIAL_TIMETABLE.days) {
-      for (const s of d.slots) {
-        if (s.isLunch || !s.subject || !classMap.has(s.subject)) continue;
-
-        const classId = classMap.get(s.subject)!;
-        const teacherId = s.teacher ? getTeacherId(s.teacher) : getTeacherId("Dr. Shafia");
-        const times = periodTimes[String(s.period)] || { start: "09:40", end: "10:30" };
-
-        try {
-          await prisma.timetable.create({
-            data: {
-              classId,
-              teacherId,
-              dayOfWeek: d.dayOfWeek,
-              startTime: timeOnly(times.start),
-              endTime: timeOnly(times.end),
-              room: s.room || "R-24 AB-1",
-              building: s.room?.includes("Lab") ? "DoCS Lab" : "AB-1",
-              isActive: true,
-            },
-          });
-          createdSlotsCount++;
-        } catch (e) {
-          // Skip slot collision if any
-        }
-      }
-    }
+    const res = await syncOfficialTimetableToDatabase();
 
     return NextResponse.json({
       success: true,
-      message: `Official Timetable synced! Created ${uniqueSubjects.size} classes and ${createdSlotsCount} timetable slots with rooms (R-24 AB-1 & DoCS Lab1).`,
-      classesCount: uniqueSubjects.size,
-      slotsCount: createdSlotsCount,
+      message: `Official Timetable synced! Created ${res.classesCount} classes and ${res.slotsCount} timetable slots with rooms (R-24 AB-1 & DoCS Lab1).`,
+      ...res,
     });
   } catch (error: any) {
     console.error("Timetable sync error:", error);

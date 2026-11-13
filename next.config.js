@@ -16,6 +16,15 @@ const nextConfig = {
     ],
   },
   serverExternalPackages: ['@prisma/client'],
+  async redirects() {
+    return [
+      { source: '/admin/manage-users', destination: '/hod/manage-users', permanent: false },
+      { source: '/admin/users', destination: '/hod/manage-users', permanent: false },
+      { source: '/admin', destination: '/dashboard', permanent: false },
+      { source: '/admin/courses', destination: '/hod/courses', permanent: false },
+      { source: '/admin/timetable', destination: '/timetable', permanent: false },
+    ];
+  },
   webpack: (config, { isServer }) => {
     config.resolve.fallback = {
       ...config.resolve.fallback,

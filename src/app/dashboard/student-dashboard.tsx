@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import Link from "next/link";
-import { BookOpen, Clock, AlertCircle, FileText } from "lucide-react";
+import { BookOpen, Clock, AlertCircle, FileText, Calendar, MapPin } from "lucide-react";
 import axios from "axios";
 import { UpcomingClassBanner } from "@/components/upcoming-class-banner";
+import { OFFICIAL_TIMETABLE } from "@/app/api/timetable/route";
 
 interface StudentClassSummary {
   id: string;
@@ -20,6 +21,15 @@ export default function StudentDashboard() {
     classes: [] as StudentClassSummary[],
     overallAttendance: "0%",
     classCount: 0,
+  });
+
+  const [selectedDay, setSelectedDay] = useState<string>(() => {
+    const day = new Date().getDay();
+    if (day === 2) return "Tue";
+    if (day === 3) return "Wed";
+    if (day === 4) return "Thu";
+    if (day === 5) return "Fri";
+    return "Mon";
   });
   useEffect(() => {
     fetchDashboardData();
@@ -160,6 +170,106 @@ export default function StudentDashboard() {
             ))}
           </div>
         )}
+      </div>
+
+      {/* Department Class Timetable Widget */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-gray-100 dark:border-gray-800 shadow-sm space-y-3.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div>
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold">
+                <Calendar className="w-4 h-4" />
+              </div>
+              <h3 className="text-base sm:text-lg font-bold text-gray-900 dark:text-white">
+                Class Timetable & Schedule
+              </h3>
+            </div>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+              Official schedule with rooms (R-24 AB-1 & DoCS Lab1) and faculty.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="inline-flex rounded-xl bg-gray-100 dark:bg-slate-800 p-1">
+              {["Mon", "Tue", "Wed", "Thu", "Fri"].map((d) => (
+                <button
+                  key={d}
+                  onClick={() => setSelectedDay(d)}
+                  className={`px-2.5 py-1 text-xs font-bold rounded-lg transition ${
+                    selectedDay === d
+                      ? "bg-blue-600 text-white shadow-sm"
+                      : "text-gray-600 dark:text-gray-400 hover:text-gray-900"
+                  }`}
+                >
+                  {d}
+                </button>
+              ))}
+            </div>
+
+            <Link
+              href="/timetable"
+              className="px-3 py-1 text-xs font-bold bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 rounded-lg hover:bg-blue-100 transition whitespace-nowrap"
+            >
+              Full Grid →
+            </Link>
+          </div>
+        </div>
+
+        {/* Selected Day Slots */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          {(OFFICIAL_TIMETABLE.days.find((d) => d.day === selectedDay) || OFFICIAL_TIMETABLE.days[0]).slots.map((slot: any, sidx: number) => {
+            const periodInfo = OFFICIAL_TIMETABLE.periods.find((p) => p.period === slot.period);
+            const isLunch = slot.isLunch;
+            const isLab = slot.isLab;
+
+            if (isLunch) {
+              return (
+                <div
+                  key={sidx}
+                  className="bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-900/40 rounded-xl p-3 flex items-center justify-between text-xs text-amber-800 dark:text-amber-300"
+                >
+                  <span className="font-bold">🍽️ Lunch Break (1:00 PM - 1:55 PM)</span>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-200/60 dark:bg-amber-900/60">55M</span>
+                </div>
+              );
+            }
+
+            return (
+              <div
+                key={sidx}
+                className={`p-3 rounded-xl border transition flex flex-col justify-between ${
+                  isLab
+                    ? "bg-purple-50/50 dark:bg-purple-950/20 border-purple-200/80 dark:border-purple-900/40"
+                    : "bg-gray-50/60 dark:bg-slate-800/50 border-gray-200/70 dark:border-gray-800"
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-1 mb-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                      Period {slot.period}
+                    </span>
+                    <span className="text-[10px] text-gray-500 font-medium">
+                      {periodInfo?.time}
+                    </span>
+                  </div>
+                  <h4 className="font-bold text-xs sm:text-sm text-gray-900 dark:text-white leading-tight">
+                    {slot.subject}
+                  </h4>
+                </div>
+
+                <div className="mt-2.5 pt-1.5 border-t border-gray-200/60 dark:border-gray-700/60 flex items-center justify-between text-[11px] text-gray-600 dark:text-gray-300">
+                  <span className="truncate max-w-[130px]">👤 {slot.teacher || "Faculty"}</span>
+                  {slot.room && (
+                    <span className="inline-flex items-center gap-1 font-bold text-blue-600 dark:text-blue-400">
+                      <MapPin className="w-3 h-3" />
+                      {slot.room}
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
