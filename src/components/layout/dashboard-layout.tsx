@@ -20,6 +20,7 @@ import {
   UserPlus,
   User,
   Upload,
+  Calendar,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import toast from "react-hot-toast";
@@ -43,7 +44,10 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
 
   // Sidebar navigation items based on role
   const getNavItems = () => {
-    const baseItems = [{ label: "Dashboard", href: "/dashboard", icon: Home }];
+    const baseItems = [
+      { label: "Dashboard", href: "/dashboard", icon: Home },
+      { label: "Class Timetable", href: "/timetable", icon: Calendar },
+    ];
 
     const roleItems: Record<string, any[]> = {
       HOD: [
@@ -89,6 +93,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
     if (userRole === "STUDENT") {
       return [
         { label: "Home", href: "/dashboard", icon: Home },
+        { label: "Timetable", href: "/timetable", icon: Calendar },
         { label: "Scan QR", href: "/student/attendance", icon: Clock },
         { label: "Leaves", href: "/student/leave", icon: FileText },
         { label: "Profile", href: "/profile", icon: User },
@@ -98,9 +103,9 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
     if (userRole === "TEACHER") {
       return [
         { label: "Home", href: "/dashboard", icon: Home },
+        { label: "Timetable", href: "/timetable", icon: Calendar },
         { label: "Attendance", href: "/teacher/attendance", icon: Clock },
         { label: "Classes", href: "/teacher/classes", icon: BookOpen },
-        { label: "Reports", href: "/teacher/reports", icon: FileText },
         { label: "Profile", href: "/profile", icon: User },
       ];
     }
@@ -108,9 +113,9 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
     // ADMIN or HOD
     return [
       { label: "Home", href: "/dashboard", icon: Home },
+      { label: "Timetable", href: "/timetable", icon: Calendar },
       { label: "Attendance", href: "/teacher/attendance", icon: Clock },
       { label: "Courses", href: "/hod/courses", icon: BookOpen },
-      { label: "Import", href: "/hod/bulk-import", icon: Upload },
       { label: "Profile", href: "/profile", icon: User },
     ];
   };
