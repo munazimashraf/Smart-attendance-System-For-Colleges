@@ -160,8 +160,11 @@ function generatePDF(data: any[]) {
   const rows = data.map((item) => [
     item.Date,
     item["Student Name"],
+    item["Roll Number"],
     item.Email,
     item.Class,
+    item.Semester,
+    item["Registered Date"],
     item.Subject,
     item.Status,
     item.Method,
