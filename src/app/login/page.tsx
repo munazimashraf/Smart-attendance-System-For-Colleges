@@ -4,6 +4,7 @@ import { useState } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import { motion } from "framer-motion";
 import toast from "react-hot-toast";
 import { User, Lock, ArrowRight } from "lucide-react";
@@ -53,20 +54,29 @@ export default function LoginPage() {
       >
         <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-8 space-y-8">
           {/* Header */}
-          <div className="text-center space-y-2">
-            <motion.div
-              animate={{ scale: [1, 1.05, 1] }}
-              transition={{ duration: 2, repeat: Infinity }}
-              className="w-16 h-16 bg-gradient-to-br from-blue-600 to-purple-600 rounded-full flex items-center justify-center mx-auto"
-            >
-              <User className="w-8 h-8 text-white" />
-            </motion.div>
-            <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
-              Smart Attendance
-            </h1>
-            <p className="text-gray-600 dark:text-gray-400">
-              QR Code Attendance System
-            </p>
+          <div className="text-center space-y-3">
+            {/* IUST Logo */}
+            <div className="flex justify-center">
+              <Image
+                src="/iust-logo.png"
+                alt="IUST Logo"
+                width={180}
+                height={93}
+                className="object-contain"
+                priority
+              />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold text-gray-900 dark:text-white leading-tight">
+                Computer Science Department
+              </h1>
+              <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
+                Islamic University of Science and Technology
+              </p>
+              <p className="text-xs text-blue-600 dark:text-blue-400 mt-2 font-medium">
+                Attendance Management System
+              </p>
+            </div>
           </div>
 
           {/* Form */}
@@ -143,27 +153,6 @@ export default function LoginPage() {
               {!loading && <ArrowRight className="w-4 h-4" />}
             </motion.button>
           </form>
-
-          {/* Demo Credentials */}
-          <div className="border-t border-gray-200 dark:border-gray-700 pt-6 space-y-3">
-            <p className="text-center text-sm text-gray-600 dark:text-gray-400">
-              Demo Credentials
-            </p>
-            <div className="grid grid-cols-3 gap-2 text-xs">
-              <div className="bg-blue-50 dark:bg-blue-900/30 p-2 rounded">
-                <p className="font-semibold text-blue-700 dark:text-blue-400">Admin</p>
-                <p className="text-gray-600 dark:text-gray-400">admin@demo</p>
-              </div>
-              <div className="bg-green-50 dark:bg-green-900/30 p-2 rounded">
-                <p className="font-semibold text-green-700 dark:text-green-400">Teacher</p>
-                <p className="text-gray-600 dark:text-gray-400">teacher@demo</p>
-              </div>
-              <div className="bg-purple-50 dark:bg-purple-900/30 p-2 rounded">
-                <p className="font-semibold text-purple-700 dark:text-purple-400">Student</p>
-                <p className="text-gray-600 dark:text-gray-400">student@demo</p>
-              </div>
-            </div>
-          </div>
         </div>
       </motion.div>
     </div>
