@@ -3,6 +3,42 @@ import { getServerSession } from "next-auth/next";
 import { authConfig } from "@/lib/auth-config";
 import prisma from "@/lib/prisma";
 import * as XLSX from "xlsx";
+import { jsPDF } from "jspdf";
+
+function parseDateBoundary(dateStr?: string | null, isEnd = false): Date | null {
+  if (!dateStr || !dateStr.trim()) return null;
+  const s = dateStr.trim();
+
+  let year: number, month: number, day: number;
+  if (s.includes("-")) {
+    const parts = s.split("-").map((p) => parseInt(p, 10));
+    if (parts[0] > 1000) {
+      [year, month, day] = parts;
+    } else {
+      [day, month, year] = parts;
+    }
+  } else if (s.includes("/")) {
+    const parts = s.split("/").map((p) => parseInt(p, 10));
+    if (parts[0] > 1000) {
+      [year, month, day] = parts;
+    } else {
+      [day, month, year] = parts;
+    }
+  } else {
+    const parsed = new Date(s);
+    return isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  if (isNaN(year) || isNaN(month) || isNaN(day)) return null;
+
+  if (isEnd) {
+    // End of day in UTC / IST boundary: end of day + 6 hours window
+    return new Date(Date.UTC(year, month - 1, day, 23, 59, 59, 999));
+  } else {
+    // Start of day
+    return new Date(Date.UTC(year, month - 1, day, 0, 0, 0, 0));
+  }
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -18,45 +54,36 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { classId, format, presentOnly } = body;
 
-    // Treat empty string as null for dates
-    const startDate: string | null = body.startDate && body.startDate.trim() !== "" ? body.startDate.trim() : null;
-    const endDate: string | null = body.endDate && body.endDate.trim() !== "" ? body.endDate.trim() : null;
+    const rawStart = body.startDate;
+    const rawEnd = body.endDate;
 
-    // Build date filter using IST timezone (+05:30)
-    const dateFilter: any = {};
-    if (startDate) {
-      dateFilter.gte = new Date(startDate + "T00:00:00+05:30");
-      dateFilter.lte = endDate
-        ? new Date(endDate + "T23:59:59+05:30")
-        : new Date(startDate + "T23:59:59+05:30");
-    }
+    const startDate = parseDateBoundary(rawStart, false);
+    const endDate = parseDateBoundary(rawEnd || rawStart, true);
 
-    // Build where clause
     const whereCondition: any = {};
-    if (Object.keys(dateFilter).length > 0) {
-      whereCondition.date = dateFilter;
+
+    if (startDate && endDate) {
+      whereCondition.date = {
+        gte: startDate,
+        lte: endDate,
+      };
+    } else if (startDate) {
+      whereCondition.date = {
+        gte: startDate,
+      };
     }
+
     if (presentOnly) {
       whereCondition.status = "PRESENT";
     }
 
     // Role-based filtering
-    if (userRole === "TEACHER") {
-      if (classId) {
-        whereCondition.AND = [
-          { classId },
-          { class: { teacherId: userId } },
-        ];
-      } else {
-        whereCondition.class = { teacherId: userId };
-      }
-    } else {
-      if (classId) {
-        whereCondition.classId = classId;
-      }
-      if (userRole === "HOD" && userDepartment) {
-        whereCondition.class = { department: userDepartment };
-      }
+    if (classId) {
+      whereCondition.classId = classId;
+    } else if (userRole === "TEACHER") {
+      whereCondition.class = { teacherId: userId };
+    } else if (userRole === "HOD" && userDepartment) {
+      whereCondition.class = { department: userDepartment };
     }
 
     const attendanceRecords = await prisma.attendance.findMany({
@@ -84,7 +111,6 @@ export async function POST(request: NextRequest) {
       orderBy: [{ date: "desc" }, { student: { firstName: "asc" } }],
     });
 
-    // Format data
     const formattedData = attendanceRecords.map((record) => ({
       Date: new Date(record.date).toLocaleDateString("en-IN"),
       "Student Name": `${record.student.firstName} ${record.student.lastName}`,
@@ -115,49 +141,164 @@ export async function POST(request: NextRequest) {
 }
 
 function generateExcel(data: any[]) {
-  const ws = XLSX.utils.json_to_sheet(data.length > 0 ? data : [{}]);
+  const ws = XLSX.utils.json_to_sheet(
+    data.length > 0
+      ? data
+      : [
+          {
+            Date: "-",
+            "Student Name": "-",
+            "Roll Number": "-",
+            Email: "-",
+            Class: "-",
+            Semester: "-",
+            "Registered Date": "-",
+            Subject: "-",
+            Status: "-",
+            Method: "-",
+            Remarks: "-",
+          },
+        ]
+  );
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Attendance");
 
-  // Set column widths
   ws["!cols"] = [
-    { wch: 14 }, // Date
-    { wch: 22 }, // Student Name
-    { wch: 16 }, // Roll Number
-    { wch: 26 }, // Email
-    { wch: 16 }, // Class
-    { wch: 10 }, // Semester
-    { wch: 16 }, // Registered Date
-    { wch: 18 }, // Subject
-    { wch: 10 }, // Status
-    { wch: 10 }, // Method
-    { wch: 20 }, // Remarks
+    { wch: 14 },
+    { wch: 22 },
+    { wch: 18 },
+    { wch: 26 },
+    { wch: 16 },
+    { wch: 10 },
+    { wch: 16 },
+    { wch: 18 },
+    { wch: 12 },
+    { wch: 12 },
+    { wch: 20 },
   ];
 
-  const buffer = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+  const buffer = XLSX.write(wb, { bookType: "xlsx", type: "buffer" });
   return new NextResponse(buffer, {
     headers: {
       "Content-Type":
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "Content-Disposition": `attachment; filename="attendance_${new Date().toISOString().split("T")[0]}.xlsx"`,
+      "Content-Disposition": `attachment; filename="attendance_report_${new Date().toISOString().split("T")[0]}.xlsx"`,
     },
   });
 }
 
 function generatePDF(data: any[]) {
-  // Simple CSV-based fallback when no PDF library is available server-side
-  const headers = [
-    "Date", "Student Name", "Roll Number", "Email", "Class",
-    "Semester", "Registered Date", "Subject", "Status", "Method", "Remarks",
+  const doc = new jsPDF({
+    orientation: "landscape",
+    unit: "mm",
+    format: "a4",
+  });
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  let yPosition = 15;
+
+  doc.setFontSize(15);
+  doc.setFont("helvetica", "bold");
+  doc.text("Attendance Report", pageWidth / 2, yPosition, { align: "center" });
+
+  yPosition += 7;
+  doc.setFontSize(11);
+  doc.setFont("helvetica", "normal");
+  doc.text("Islamic University of Science and Technology - Department of Computer Science", pageWidth / 2, yPosition, { align: "center" });
+
+  yPosition += 7;
+  doc.setFontSize(9);
+  doc.text(`Generated on: ${new Date().toLocaleDateString("en-IN")}`, 14, yPosition);
+  doc.text(`Total Records: ${data.length}`, pageWidth - 14, yPosition, { align: "right" });
+
+  yPosition += 6;
+
+  const columns = [
+    "Date",
+    "Student Name",
+    "Roll No",
+    "Class",
+    "Sem",
+    "Subject",
+    "Reg. Date",
+    "Status",
+    "Method",
   ];
-  const rows = data.map((item) =>
-    headers.map((h) => `"${String(item[h] ?? "").replace(/"/g, '""')}"`).join(",")
-  );
-  const csv = [headers.join(","), ...rows].join("\n");
-  return new NextResponse(csv, {
+
+  const colWidths = [24, 42, 28, 30, 16, 40, 26, 22, 20];
+  const cellHeight = 7;
+  const startX = 14;
+
+  const drawHeader = (y: number) => {
+    doc.setFont("helvetica", "bold");
+    doc.setFillColor(37, 99, 235);
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(8);
+
+    let hX = startX;
+    columns.forEach((col, idx) => {
+      const width = colWidths[idx];
+      doc.rect(hX, y, width, cellHeight, "F");
+      doc.text(col, hX + 2, y + 4.8);
+      hX += width;
+    });
+    doc.setTextColor(0, 0, 0);
+    doc.setFont("helvetica", "normal");
+  };
+
+  drawHeader(yPosition);
+  yPosition += cellHeight;
+
+  if (data.length === 0) {
+    doc.setFontSize(10);
+    doc.text("No attendance records found for the selected criteria.", 14, yPosition + 10);
+  } else {
+    data.forEach((item, rowIdx) => {
+      if (yPosition + cellHeight > pageHeight - 12) {
+        doc.addPage();
+        yPosition = 15;
+        drawHeader(yPosition);
+        yPosition += cellHeight;
+      }
+
+      const rowData = [
+        String(item.Date || "-"),
+        String(item["Student Name"] || "-"),
+        String(item["Roll Number"] || "-"),
+        String(item.Class || "-"),
+        String(item.Semester || "-"),
+        String(item.Subject || "-"),
+        String(item["Registered Date"] || "-"),
+        String(item.Status || "-"),
+        String(item.Method || "-"),
+      ];
+
+      if (rowIdx % 2 === 0) {
+        doc.setFillColor(243, 244, 246);
+      } else {
+        doc.setFillColor(255, 255, 255);
+      }
+
+      let currentX = startX;
+      rowData.forEach((val, colIdx) => {
+        const width = colWidths[colIdx];
+        doc.rect(currentX, yPosition, width, cellHeight, "F");
+        doc.setFontSize(7.5);
+        const textToDraw = doc.splitTextToSize(val, width - 3)[0] || "";
+        doc.text(textToDraw, currentX + 2, yPosition + 4.8);
+        currentX += width;
+      });
+
+      yPosition += cellHeight;
+    });
+  }
+
+  const pdfBuffer = Buffer.from(doc.output("arraybuffer"));
+  return new NextResponse(pdfBuffer, {
     headers: {
-      "Content-Type": "text/csv",
-      "Content-Disposition": `attachment; filename="attendance_${new Date().toISOString().split("T")[0]}.csv"`,
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `attachment; filename="attendance_report_${new Date().toISOString().split("T")[0]}.pdf"`,
     },
   });
 }

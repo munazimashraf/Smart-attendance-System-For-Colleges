@@ -82,7 +82,7 @@ export default function ReportsPage() {
       link.href = url;
       link.setAttribute(
         "download",
-        `attendance_report.${attendanceFilters.format === "pdf" ? "csv" : "xlsx"}`
+        `attendance_report.${attendanceFilters.format === "pdf" ? "pdf" : "xlsx"}`
       );
       document.body.appendChild(link);
       link.click();
@@ -120,7 +120,7 @@ export default function ReportsPage() {
       link.href = url;
       link.setAttribute(
         "download",
-        `students_list.${studentFilters.format === "pdf" ? "csv" : "xlsx"}`
+        `students_list.${studentFilters.format === "pdf" ? "pdf" : "xlsx"}`
       );
       document.body.appendChild(link);
       link.click();
@@ -298,7 +298,7 @@ export default function ReportsPage() {
                   className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 >
                   <option value="excel">Excel (.xlsx)</option>
-                  <option value="pdf">CSV (.csv)</option>
+                  <option value="pdf">PDF (.pdf)</option>
                 </select>
               </div>
             </div>
@@ -407,7 +407,7 @@ export default function ReportsPage() {
                   className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 >
                   <option value="excel">Excel (.xlsx)</option>
-                  <option value="pdf">CSV (.csv)</option>
+                  <option value="pdf">PDF (.pdf)</option>
                 </select>
               </div>
             </div>
