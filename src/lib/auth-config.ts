@@ -71,6 +71,7 @@ export const authConfig = {
               firstName: true,
               lastName: true,
               avatar: true,
+              registrationNumber: true,
             },
           });
           if (dbUser) {
@@ -79,6 +80,7 @@ export const authConfig = {
             token.id = dbUser.id;
             token.email = dbUser.email;
             token.avatar = dbUser.avatar;
+            token.registrationNumber = dbUser.registrationNumber;
           }
         } catch (error) {
           console.error("JWT callback error:", error);
@@ -93,6 +95,7 @@ export const authConfig = {
         session.user.role = token.role;
         session.user.department = token.department;
         session.user.avatar = token.avatar;
+        session.user.registrationNumber = token.registrationNumber;
       }
       return session;
     },
