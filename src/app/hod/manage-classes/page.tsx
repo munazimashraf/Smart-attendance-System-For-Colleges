@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { BookOpen, ChevronDown, ChevronUp, Users, Edit, Trash2, X } from "lucide-react";
 import axios from "axios";
 import toast from "react-hot-toast";
+import { formatTimeOnly } from "@/lib/timetable";
 
 interface Student {
   id: string;
@@ -42,7 +43,7 @@ interface ClassInfo {
 const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 function formatTime(value: string) {
-  return new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return formatTimeOnly(value);
 }
 
 export default function ManageClassesPage() {

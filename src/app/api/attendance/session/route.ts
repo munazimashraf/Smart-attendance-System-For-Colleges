@@ -18,27 +18,14 @@ export async function POST(request: NextRequest) {
 
     const classRecord = await prisma.class.findUnique({
       where: { id: classId },
-      include: { timetableEntries: { where: { isActive: true } } },
     });
     if (!classRecord || (user.role === "TEACHER" && classRecord.teacherId !== user.id)) {
       return NextResponse.json({ error: "You cannot start attendance for this class" }, { status: 403 });
     }
 
-    const now = new Date();
-    const currentDay = now.getDay();
-    const currentMinutes = now.getHours() * 60 + now.getMinutes();
-    const activeSlot = classRecord.timetableEntries.find((slot) => {
-      const start = slot.startTime.getHours() * 60 + slot.startTime.getMinutes();
-      const end = slot.endTime.getHours() * 60 + slot.endTime.getMinutes();
-      return slot.dayOfWeek === currentDay && currentMinutes >= start && currentMinutes < end;
-    });
-    if (!activeSlot) {
-      return NextResponse.json({
-        error: "QR attendance is only available during this class's assigned time slot",
-      }, { status: 403 });
-    }
-    const expiresAt = new Date(now);
-    expiresAt.setHours(activeSlot.endTime.getHours(), activeSlot.endTime.getMinutes(), 0, 0);
+    // Teachers may take attendance outside the scheduled timetable. The QR is
+    // still short-lived and rotates from the teacher page.
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
     await prisma.attendanceSession.updateMany({
       where: { classId, active: true },

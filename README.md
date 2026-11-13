@@ -8,7 +8,8 @@ it while logged in and marks only their own account present.
 
 - Role-based login for Admin, HOD, Teacher, and Student
 - Class, teacher, room, semester, and multi-day timetable management
-- Teacher QR activation restricted to assigned classes and active timetable slots
+- Teacher QR activation restricted to assigned classes; teachers can start
+  attendance whenever needed, regardless of the scheduled timetable slot
 - QR rotation every three seconds, with old sessions invalidated
 - Student enrollment and authenticated self-attendance
 - Browser device tracking to reject one device marking multiple students in the
@@ -65,7 +66,7 @@ All seeded demo accounts use `Demo@123`.
 1. Sign in as Admin and create or verify the teacher, students, class, room,
    semester, and timetable rows.
 2. Ensure students are enrolled in the class.
-3. Sign in as Teacher and open **QR Attendance** during the scheduled slot.
+3. Sign in as Teacher and open **QR Attendance** whenever attendance is needed.
 4. Sign in as an enrolled Student on another device, open **Mark Attendance**,
    and scan the teacher's QR code.
 5. Open attendance reports to verify the student's record and export it as PDF

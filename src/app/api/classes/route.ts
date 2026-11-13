@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
+import { timeOnly } from "@/lib/timetable";
 
 export async function GET(request: NextRequest) {
   try {
@@ -87,8 +88,8 @@ export async function POST(request: NextRequest) {
     }
     const timetableData = slots.map((slot) => ({
       dayOfWeek: Number(slot.dayOfWeek),
-      startTime: new Date(`1970-01-01T${slot.startTime}:00`),
-      endTime: new Date(`1970-01-01T${slot.endTime}:00`),
+      startTime: timeOnly(slot.startTime),
+      endTime: timeOnly(slot.endTime),
       room: typeof slot.room === "string" && slot.room.trim() ? slot.room.trim() : null,
     }));
     if (timetableData.some((slot) =>

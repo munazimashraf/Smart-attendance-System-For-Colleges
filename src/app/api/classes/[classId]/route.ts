@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
+import { timeOnly } from "@/lib/timetable";
 
 // Update a class
 export async function PUT(
@@ -45,16 +46,16 @@ export async function PUT(
             classId,
             teacherId,
             dayOfWeek,
-            startTime: new Date(`1970-01-01T${startTime}:00`),
+            startTime: timeOnly(startTime),
           },
         },
-        update: { endTime: new Date(`1970-01-01T${endTime}:00`), isActive: true },
+        update: { endTime: timeOnly(endTime), isActive: true },
         create: {
           classId,
           teacherId,
           dayOfWeek,
-          startTime: new Date(`1970-01-01T${startTime}:00`),
-          endTime: new Date(`1970-01-01T${endTime}:00`),
+          startTime: timeOnly(startTime),
+          endTime: timeOnly(endTime),
         },
       });
     }

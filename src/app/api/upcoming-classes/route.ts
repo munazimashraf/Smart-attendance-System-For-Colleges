@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
+import { getTimeMinutes } from "@/lib/timetable";
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
@@ -8,7 +9,8 @@ function getNextOccurrence(dayOfWeek: number, startTime: Date, now: Date) {
   const daysUntil = (dayOfWeek - now.getDay() + 7) % 7;
   const next = new Date(now);
   next.setDate(now.getDate() + daysUntil);
-  next.setHours(startTime.getHours(), startTime.getMinutes(), 0, 0);
+  const minutes = getTimeMinutes(startTime);
+  next.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);
 
   if (next <= now) {
     next.setTime(next.getTime() + 7 * DAY_IN_MS);

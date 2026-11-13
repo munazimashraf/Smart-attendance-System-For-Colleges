@@ -40,8 +40,9 @@ export default function TeacherAttendancePage() {
       const userId = (session?.user as any)?.id;
       
       let filteredClasses = allClasses;
+      // Show classes assigned to the teacher or unassigned (admin created) so teachers can take attendance in those slots
       if (userRole === "TEACHER" && userId) {
-        filteredClasses = allClasses.filter((c: any) => c.teacherId === userId);
+        filteredClasses = allClasses.filter((c: any) => c.teacherId === userId || !c.teacherId);
       }
       
       setAvailableClasses(filteredClasses);
@@ -155,23 +156,10 @@ export default function TeacherAttendancePage() {
   useEffect(() => {
     if (!qrActive || !currentClass) return;
 
-    const rotateQr = async () => {
-      try {
-        const session = await attendanceApi.startSession(currentClass.id);
-        setSessionToken(session.token);
-      } catch (error) {
-        console.error("QR rotation error:", error);
-        setQrActive(false);
-        setSessionToken(null);
-        toast.error("Attendance QR stopped because the class time slot ended");
-      }
-    };
-
-    const intervalId = window.setInterval(rotateQr, 3000);
+    // Refresh attendance status periodically
     const attendanceIntervalId = window.setInterval(refreshAttendanceStatus, 3000);
     refreshAttendanceStatus();
     return () => {
-      window.clearInterval(intervalId);
       window.clearInterval(attendanceIntervalId);
     };
   }, [currentClass, qrActive, selectedDate]);

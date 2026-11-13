@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Clock, Users, AlertCircle, BookOpen, ArrowRight, UserPlus, FileText, QrCode } from "lucide-react";
 import axios from "axios";
 import { UpcomingClassBanner } from "@/components/upcoming-class-banner";
+import { getTimeMinutes } from "@/lib/timetable";
 
 const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -13,13 +14,13 @@ function getUpcomingClasses(classes: any[]) {
   const now = new Date();
   return classes
     .flatMap((cls) => (cls.timetableEntries || []).map((slot: any) => {
-      const start = new Date(slot.startTime);
       const daysUntil = (slot.dayOfWeek - now.getDay() + 7) % 7;
       const next = new Date(now);
       next.setDate(now.getDate() + daysUntil);
-      next.setHours(start.getHours(), start.getMinutes(), 0, 0);
+      const minutes = getTimeMinutes(slot.startTime);
+      next.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);
       if (next <= now) next.setDate(next.getDate() + 7);
-      return { ...slot, className: cls.name, subject: cls.subject, section: cls.section, next };
+      return { ...slot, classId: cls.id, className: cls.name, subject: cls.subject, section: cls.section, next };
     }))
     .sort((a, b) => a.next.getTime() - b.next.getTime())
     .slice(0, 5);
