@@ -77,24 +77,47 @@ export async function DELETE(
 ) {
   try {
     const session = await auth();
-    const role = (session?.user as any)?.role;
-    
-    if (role !== "ADMIN") {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!session?.user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const role = (session.user as any)?.role;
+    const userId = (session.user as any)?.id;
     const { classId } = await params;
 
-    // Delete student enrollments first
+    const existingClass = await prisma.class.findUnique({
+      where: { id: classId },
+    });
+
+    if (!existingClass) {
+      return NextResponse.json({ error: "Class not found" }, { status: 404 });
+    }
+
+    // Admins and HODs can delete, or a Teacher can delete their own class
+    const isAuthorized =
+      role === "ADMIN" ||
+      role === "HOD" ||
+      (role === "TEACHER" && existingClass.teacherId === userId);
+
+    if (!isAuthorized) {
+      return NextResponse.json({ error: "Forbidden: You cannot delete this class" }, { status: 403 });
+    }
+
+    // Clean up all related records safely
+    await prisma.attendanceSession.deleteMany({
+      where: { classId },
+    });
+
+    await prisma.attendance.deleteMany({
+      where: { classId },
+    });
+
     await prisma.studentClass.deleteMany({
       where: { classId },
     });
 
-    // Delete attendance records for this class
-    await prisma.attendance.deleteMany({
-      where: {
-        classId,
-      },
+    await prisma.timetable.deleteMany({
+      where: { classId },
     });
 
     // Delete the class

@@ -111,6 +111,18 @@ export async function POST(request: NextRequest) {
       orderBy: [{ date: "desc" }, { student: { firstName: "asc" } }],
     });
 
+    let classDetails = null;
+    if (classId) {
+      classDetails = await prisma.class.findUnique({
+        where: { id: classId },
+        include: {
+          teacher: {
+            select: { firstName: true, lastName: true },
+          },
+        },
+      });
+    }
+
     const formattedData = attendanceRecords.map((record) => ({
       Date: new Date(record.date).toLocaleDateString("en-IN"),
       "Student Name": `${record.student.firstName} ${record.student.lastName}`,
@@ -128,7 +140,7 @@ export async function POST(request: NextRequest) {
     }));
 
     if (format === "pdf") {
-      return generatePDF(formattedData);
+      return generatePDF(formattedData, classDetails, rawStart || rawEnd);
     }
     return generateExcel(formattedData);
   } catch (error: any) {
@@ -187,7 +199,7 @@ function generateExcel(data: any[]) {
   });
 }
 
-function generatePDF(data: any[]) {
+function generatePDF(data: any[], classInfo?: any, dateStr?: string) {
   const doc = new jsPDF({
     orientation: "landscape",
     unit: "mm",
@@ -196,7 +208,7 @@ function generatePDF(data: any[]) {
 
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
-  let yPosition = 15;
+  let yPosition = 13;
 
   // Header Title
   doc.setFontSize(15);
@@ -204,18 +216,37 @@ function generatePDF(data: any[]) {
   doc.setTextColor(30, 41, 59);
   doc.text("Attendance Report", pageWidth / 2, yPosition, { align: "center" });
 
-  yPosition += 7;
-  doc.setFontSize(10.5);
+  yPosition += 6;
+  doc.setFontSize(10);
   doc.setFont("helvetica", "normal");
   doc.setTextColor(71, 85, 105);
   doc.text("Islamic University of Science and Technology - Department of Computer Science", pageWidth / 2, yPosition, { align: "center" });
 
-  yPosition += 7;
-  doc.setFontSize(8.5);
-  doc.text(`Generated on: ${new Date().toLocaleDateString("en-IN")}`, 14, yPosition);
-  doc.text(`Total Records: ${data.length}`, pageWidth - 14, yPosition, { align: "right" });
+  if (classInfo) {
+    yPosition += 5.5;
+    doc.setFontSize(9);
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(37, 99, 235);
+    const semText = classInfo.semester ? `Sem ${classInfo.semester}` : "";
+    const teacherName = classInfo.teacher ? `${classInfo.teacher.firstName} ${classInfo.teacher.lastName}` : "";
+    const infoLine = [
+      `Course / Class: ${classInfo.name}`,
+      `Subject: ${classInfo.subject}`,
+      semText,
+      teacherName ? `Teacher: ${teacherName}` : "",
+      dateStr ? `Date: ${dateStr}` : `Date: ${new Date().toLocaleDateString("en-IN")}`,
+    ].filter(Boolean).join("   |   ");
+    doc.text(infoLine, pageWidth / 2, yPosition, { align: "center" });
+  }
 
   yPosition += 6;
+  doc.setFontSize(8.5);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(100, 116, 139);
+  doc.text(`Generated on: ${new Date().toLocaleDateString("en-IN")}`, 14, yPosition);
+  doc.text(`Total Present: ${data.length}`, pageWidth - 14, yPosition, { align: "right" });
+
+  yPosition += 5;
 
   const columns = [
     "Date",

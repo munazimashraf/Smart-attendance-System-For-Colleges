@@ -2,13 +2,25 @@
 
 import { useState, useEffect } from "react";
 import DashboardLayout from "@/components/layout/dashboard-layout";
-import { motion } from "framer-motion";
-import { CheckCircle, Users, QrCode, Download } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  CheckCircle,
+  Users,
+  QrCode,
+  Download,
+  PlusCircle,
+  Trash2,
+  FileText,
+  Clock,
+  ArrowLeft,
+  X,
+  AlertTriangle,
+  FileSpreadsheet,
+} from "lucide-react";
 import { classesApi, attendanceApi } from "@/lib/api";
 import toast from "react-hot-toast";
 import { QRCodeSVG } from "qrcode.react";
 import axios from "axios";
-
 import { useSession } from "next-auth/react";
 
 export default function TeacherAttendancePage() {
@@ -22,6 +34,21 @@ export default function TeacherAttendancePage() {
   const [qrActive, setQrActive] = useState(false);
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split("T")[0]);
   const [savingStudentId, setSavingStudentId] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+
+  // Quick class modal state
+  const [isQuickModalOpen, setIsQuickModalOpen] = useState(false);
+  const [creatingQuickClass, setCreatingQuickClass] = useState(false);
+  const [quickForm, setQuickForm] = useState({
+    name: "",
+    subject: "",
+    semester: "1",
+    section: "A",
+    date: new Date().toISOString().split("T")[0],
+  });
+
+  // Finish & Delete confirmation modal
+  const [confirmFinishModal, setConfirmFinishModal] = useState(false);
 
   useEffect(() => {
     fetchCurrentClass();
@@ -34,17 +61,14 @@ export default function TeacherAttendancePage() {
       const classId = urlParams.get("classId");
 
       const allClasses = await classesApi.getAll();
-      
-      // If the user is a teacher, only show their classes. If HOD/ADMIN, show all.
       const userRole = (session?.user as any)?.role;
       const userId = (session?.user as any)?.id;
-      
+
       let filteredClasses = allClasses;
-      // Show classes assigned to the teacher or unassigned (admin created) so teachers can take attendance in those slots
       if (userRole === "TEACHER" && userId) {
         filteredClasses = allClasses.filter((c: any) => c.teacherId === userId || !c.teacherId);
       }
-      
+
       setAvailableClasses(filteredClasses);
 
       if (classId) {
@@ -69,6 +93,8 @@ export default function TeacherAttendancePage() {
       setLoading(true);
       const students = await classesApi.getStudents(selectedClass.id);
       setAttendanceList(students || []);
+      // Fetch initial attendance records
+      refreshAttendanceStatusForClass(selectedClass.id, students || []);
     } catch (error) {
       toast.error("Failed to load students for this class");
     } finally {
@@ -76,21 +102,45 @@ export default function TeacherAttendancePage() {
     }
   };
 
-  const refreshAttendanceStatus = async () => {
-    if (!currentClass) return;
+  const refreshAttendanceStatusForClass = async (classId: string, currentStudents: any[]) => {
     try {
-      const response = await axios.get(`/api/attendance/mark?classId=${currentClass.id}&date=${selectedDate}`);
-      const presentIds = new Set(
-        response.data
-          .filter((record: any) => record.status === "PRESENT")
-          .map((record: any) => record.studentId)
-      );
-      setAttendanceList((students) =>
-        students.map((student) => ({ ...student, marked: presentIds.has(student.id) }))
-      );
+      const response = await axios.get(`/api/attendance/mark?classId=${classId}&date=${selectedDate}`);
+      const records: any[] = response.data || [];
+
+      setAttendanceList(() => {
+        const studentMap = new Map<string, any>();
+
+        // Enrolled registered students
+        for (const s of currentStudents) {
+          studentMap.set(s.id, { ...s, marked: false, status: "ABSENT" });
+        }
+
+        // Attendance records (including non-registered students who scanned)
+        for (const rec of records) {
+          if (!rec.student) continue;
+          const s = rec.student;
+          studentMap.set(s.id, {
+            id: s.id,
+            name: `${s.firstName} ${s.lastName}`,
+            email: s.email,
+            rollNumber: s.registrationNumber || "-",
+            marked: rec.status === "PRESENT",
+            status: rec.status,
+            checkInTime: rec.checkInTime,
+            method: rec.method || "QR",
+          });
+        }
+
+        return Array.from(studentMap.values());
+      });
     } catch (error) {
       console.error("Failed to refresh attendance status:", error);
     }
+  };
+
+  const refreshAttendanceStatus = async () => {
+    if (!currentClass) return;
+    await refreshAttendanceStatusForClass(currentClass.id, attendanceList);
   };
 
   const markStudentPresent = async (studentId: string) => {
@@ -104,7 +154,9 @@ export default function TeacherAttendancePage() {
         date: selectedDate,
       });
       setAttendanceList((students) =>
-        students.map((student) => student.id === studentId ? { ...student, marked: true } : student)
+        students.map((student) =>
+          student.id === studentId ? { ...student, marked: true, status: "PRESENT" } : student
+        )
       );
       toast.success("Student marked present");
     } catch (error: any) {
@@ -114,27 +166,123 @@ export default function TeacherAttendancePage() {
     }
   };
 
-  const exportPresentStudents = async () => {
-    if (!currentClass) return;
-    const date = selectedDate;
+  // Quick temporary class creation
+  const handleCreateQuickClass = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickForm.name.trim() || !quickForm.subject.trim()) {
+      toast.error("Please enter Course/Class name and Subject");
+      return;
+    }
+
     try {
+      setCreatingQuickClass(true);
+      const res = await axios.post("/api/classes/quick", {
+        name: quickForm.name,
+        subject: quickForm.subject,
+        semester: quickForm.semester,
+        section: quickForm.section,
+      });
+
+      const { class: createdClass, session: createdSession } = res.data;
+      setIsQuickModalOpen(false);
+      setAvailableClasses((prev) => [createdClass, ...prev]);
+      setCurrentClass(createdClass);
+      setSelectedDate(quickForm.date);
+      setAttendanceList([]);
+
+      if (createdSession?.token) {
+        setSessionToken(createdSession.token);
+        setQrActive(true);
+      }
+
+      toast.success("Quick Class created & QR Attendance activated!");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || "Failed to create quick class");
+    } finally {
+      setCreatingQuickClass(false);
+    }
+  };
+
+  // Export report and optionally delete temporary class
+  const exportAttendance = async (format: "pdf" | "excel", finishAndDelete = false) => {
+    if (!currentClass) return;
+    try {
+      setExporting(true);
+      const date = selectedDate;
       const response = await axios.post(
         "/api/export/attendance",
-        { startDate: date, endDate: date, classId: currentClass.id, format: "excel", presentOnly: true },
+        {
+          startDate: date,
+          endDate: date,
+          classId: currentClass.id,
+          format,
+          presentOnly: true,
+        },
         { responseType: "blob" }
       );
-      const url = window.URL.createObjectURL(response.data);
+
+      const ext = format === "pdf" ? "pdf" : "xlsx";
+      const blob = new Blob([response.data], {
+        type: format === "pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      const url = window.URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `present_students_${date}.xlsx`;
+      const safeSubject = (currentClass.subject || "attendance").replace(/[^a-zA-Z0-9_-]/g, "_");
+      link.download = `attendance_${safeSubject}_${date}.${ext}`;
       document.body.appendChild(link);
       link.click();
       link.remove();
       window.URL.revokeObjectURL(url);
-      toast.success("Present students Excel file downloaded");
-    } catch (error) {
-      console.error("Export present students error:", error);
-      toast.error("Could not export present students");
+
+      toast.success(`Attendance report downloaded (${ext.toUpperCase()})`);
+
+      if (finishAndDelete) {
+        // Deactivate session first if active
+        if (qrActive) {
+          await attendanceApi.stopSession(currentClass.id).catch(() => {});
+        }
+        // Permanently delete the temporary class
+        await axios.delete(`/api/classes/${currentClass.id}`);
+        toast.success("Temporary class attendance saved and class deleted cleanly!");
+        setCurrentClass(null);
+        setSessionToken(null);
+        setQrActive(false);
+        setAttendanceList([]);
+        fetchCurrentClass();
+      }
+    } catch (error: any) {
+      console.error("Export error:", error);
+      toast.error(error?.response?.data?.error || "Could not export attendance");
+    } finally {
+      setExporting(false);
+      setConfirmFinishModal(false);
+    }
+  };
+
+  const handleDeleteClass = async () => {
+    if (!currentClass) return;
+    if (
+      !window.confirm(
+        `Are you sure you want to delete "${currentClass.subject}"? All associated attendance records for this class will be permanently removed.`
+      )
+    ) {
+      return;
+    }
+
+    try {
+      setLoading(true);
+      await axios.delete(`/api/classes/${currentClass.id}`);
+      toast.success("Class deleted successfully");
+      setCurrentClass(null);
+      setSessionToken(null);
+      setQrActive(false);
+      setAttendanceList([]);
+      fetchCurrentClass();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || "Failed to delete class");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -156,11 +304,11 @@ export default function TeacherAttendancePage() {
   useEffect(() => {
     if (!qrActive || !currentClass) return;
 
-    // Refresh attendance status periodically
-    const attendanceIntervalId = window.setInterval(refreshAttendanceStatus, 3000);
+    // Refresh attendance status periodically (every 3 seconds)
+    const intervalId = window.setInterval(refreshAttendanceStatus, 3000);
     refreshAttendanceStatus();
     return () => {
-      window.clearInterval(attendanceIntervalId);
+      window.clearInterval(intervalId);
     };
   }, [currentClass, qrActive, selectedDate]);
 
@@ -176,206 +324,534 @@ export default function TeacherAttendancePage() {
     }
   };
 
+  const presentCount = attendanceList.filter((s) => s.marked).length;
+
   return (
     <DashboardLayout>
-      <div className="space-y-6">
-        {/* Class Info */}
+      <div className="space-y-6 max-w-7xl mx-auto">
+        {/* Header Actions */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-gray-200 dark:border-gray-800">
+          <div>
+            <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
+              Classroom Attendance
+            </h1>
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              Take QR attendance on the spot, record non-registered student roll numbers, and export PDF reports.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setIsQuickModalOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl shadow-sm text-sm font-semibold transition"
+            >
+              <PlusCircle className="w-4 h-4" />
+              Create Quick Class
+            </button>
+            {currentClass && (
+              <button
+                onClick={() => {
+                  setCurrentClass(null);
+                  setSessionToken(null);
+                  setQrActive(false);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-800 transition"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Change Class
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Current Class Banner */}
         {currentClass && (
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
+            initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
-            className="bg-gradient-to-r from-blue-600 to-purple-600 rounded-xl p-6 text-white"
+            className="bg-gradient-to-r from-blue-700 via-indigo-700 to-purple-800 rounded-2xl p-6 text-white shadow-md relative overflow-hidden"
           >
-            <div className="flex items-center justify-between">
+            <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
               <div>
-                <h2 className="text-2xl font-bold">{currentClass.subject}</h2>
-                <p className="text-blue-100 mt-1">
-                  {currentClass.section} • {currentClass.timetableEntries?.[0]?.room || "Room not assigned"}
+                <span className="inline-block px-3 py-1 bg-white/20 backdrop-blur-sm rounded-full text-xs font-semibold uppercase tracking-wider mb-2">
+                  Semester {currentClass.semester} • Section {currentClass.section}
+                </span>
+                <h2 className="text-2xl md:text-3xl font-extrabold">{currentClass.subject}</h2>
+                <p className="text-blue-100 text-sm mt-1">
+                  Course: <span className="font-semibold text-white">{currentClass.name}</span> • Department: {currentClass.department || "Computer Science"}
                 </p>
               </div>
-              <div className="text-right">
-                <p className="text-4xl font-bold">{attendanceList.length}</p>
-                <p className="text-blue-100">Students</p>
+
+              <div className="flex items-center gap-6 bg-white/10 backdrop-blur-md px-5 py-3 rounded-2xl border border-white/20">
+                <div className="text-center">
+                  <p className="text-3xl font-black text-green-300">{presentCount}</p>
+                  <p className="text-xs text-blue-100 font-medium uppercase tracking-wide">Present</p>
+                </div>
+                <div className="w-px h-10 bg-white/20" />
+                <div className="text-center">
+                  <p className="text-3xl font-black">{attendanceList.length}</p>
+                  <p className="text-xs text-blue-100 font-medium uppercase tracking-wide">Recorded</p>
+                </div>
               </div>
             </div>
           </motion.div>
         )}
 
-        {/* Class Selection UI */}
+        {/* Class Selection UI (when no class is currently active) */}
         {!currentClass && !loading && (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="bg-white dark:bg-slate-900 rounded-xl p-8 shadow-sm max-w-2xl mx-auto"
+            className="bg-white dark:bg-slate-900 rounded-2xl p-8 shadow-sm border border-gray-200 dark:border-gray-800"
           >
-            <div className="text-center mb-8">
-              <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Select a Class</h2>
-              <p className="text-gray-500 mt-2">Which class and semester are you taking attendance for?</p>
+            <div className="text-center mb-8 max-w-lg mx-auto">
+              <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Select or Create a Class</h2>
+              <p className="text-gray-500 dark:text-gray-400 mt-2 text-sm">
+                Choose an assigned class from below or click <strong>&quot;Create Quick Class&quot;</strong> to start attendance immediately without waiting for admin setup.
+              </p>
+              <div className="mt-4">
+                <button
+                  onClick={() => setIsQuickModalOpen(true)}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold shadow-sm text-sm"
+                >
+                  <PlusCircle className="w-4 h-4" />
+                  + Create Quick Class Now
+                </button>
+              </div>
             </div>
 
             {availableClasses.length === 0 ? (
-              <div className="text-center p-6 bg-slate-50 dark:bg-slate-800 rounded-lg">
-                <p className="text-gray-500">No classes assigned to you.</p>
+              <div className="text-center p-10 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-dashed border-gray-300 dark:border-gray-700">
+                <Users className="w-12 h-12 text-gray-400 mx-auto mb-3" />
+                <p className="text-gray-700 dark:text-gray-300 font-medium">No assigned classes found.</p>
+                <p className="text-xs text-gray-500 mt-1">
+                  Use the &quot;Create Quick Class&quot; button above to start taking attendance right away.
+                </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {availableClasses.map((cls) => (
-                  <button
-                    key={cls.id}
-                    onClick={() => handleClassSelection(cls)}
-                    className="p-4 border border-gray-200 dark:border-gray-700 rounded-xl hover:border-blue-500 hover:ring-1 hover:ring-blue-500 transition text-left"
-                  >
-                    <h3 className="font-bold text-gray-900 dark:text-white text-lg">
-                      {cls.subject}
-                    </h3>
-                    <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                      {cls.name} (Section {cls.section})
-                    </p>
-                    <div className="mt-3 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400">
-                      Semester {cls.semester}
-                    </div>
-                  </button>
-                ))}
+              <div>
+                <h3 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-4">
+                  Existing &amp; Assigned Classes
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {availableClasses.map((cls) => (
+                    <button
+                      key={cls.id}
+                      onClick={() => handleClassSelection(cls)}
+                      className="p-5 border border-gray-200 dark:border-gray-800 rounded-2xl hover:border-blue-500 hover:shadow-md transition text-left group bg-white dark:bg-slate-900"
+                    >
+                      <div className="flex items-start justify-between">
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300">
+                          Semester {cls.semester}
+                        </span>
+                        <span className="text-xs text-gray-400">Sec {cls.section}</span>
+                      </div>
+                      <h4 className="font-bold text-gray-900 dark:text-white text-lg mt-3 group-hover:text-blue-600 transition">
+                        {cls.subject}
+                      </h4>
+                      <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">{cls.name}</p>
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </motion.div>
         )}
 
-        {loading && <div className="text-center py-8">Loading...</div>}
+        {loading && <div className="text-center py-12 text-gray-500">Loading class data...</div>}
 
         {!loading && currentClass && (
-          <>
-            {/* QR Attendance Section */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.2 }}
-              className="bg-white dark:bg-slate-900 rounded-lg shadow-sm p-6"
-            >
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <div>
-                  <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-2">
-                    Classroom QR Attendance
-                  </h3>
-                  <p className="text-gray-600 dark:text-gray-400">
-                    Activate this QR code. Students log in, scan it, and only the student who scans is marked present.
-                  </p>
-                </div>
-                <button
-                  onClick={activateAttendance}
-                  disabled={markingAttendance}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 font-semibold"
-                >
-                  <QrCode className="w-5 h-5" />
-                  {markingAttendance ? "Activating..." : sessionToken ? "Refresh QR" : "Activate QR"}
-                </button>
-                {sessionToken && (
-                  <button onClick={deactivateAttendance} className="inline-flex items-center justify-center gap-2 px-5 py-3 bg-red-600 text-white rounded-lg hover:bg-red-700 font-semibold">
-                    Deactivate QR
-                  </button>
-                )}
-              </div>
-              {sessionToken ? (
-                <div className="mt-6 flex flex-col items-center gap-4">
-                  <div className="bg-white p-4 rounded-xl shadow-inner">
-                    <QRCodeSVG value={`${window.location.origin}/student/attendance?session=${sessionToken}`} size={240} />
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Left 2 Cols: QR Code & Controls */}
+            <div className="lg:col-span-1 space-y-6">
+              {/* QR Code Section */}
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-800 p-6 flex flex-col items-center text-center"
+              >
+                <div className="w-full flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-2">
+                    <QrCode className="w-5 h-5 text-blue-600" />
+                    <h3 className="font-bold text-gray-900 dark:text-white text-base">QR Scanner</h3>
                   </div>
-                  <p className="text-sm text-gray-500 text-center">
-                    This QR code changes automatically every 3 seconds. Students must scan the currently displayed code.
-                  </p>
+                  {qrActive && (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 animate-pulse">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                      Live Active
+                    </span>
+                  )}
                 </div>
-              ) : (
-                <div className="mt-6 p-8 rounded-xl bg-slate-50 dark:bg-slate-800 text-center text-gray-500">
-                  Click “Activate QR” when you are ready to take attendance.
-                </div>
-              )}
-            </motion.div>
 
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="bg-white dark:bg-slate-900 rounded-lg shadow-sm p-6"
-            >
-              <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-2">Manual Attendance</h3>
-              <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
-                Choose a date and mark students present individually. This works without QR scanning.
-              </p>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Attendance date
-              </label>
-              <input
-                type="date"
-                value={selectedDate}
-                onChange={(event) => setSelectedDate(event.target.value)}
-                className="px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-slate-800 dark:text-white"
-              />
-            </motion.div>
-
-            {/* Attendance List */}
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.3 }}
-              className="bg-white dark:bg-slate-900 rounded-lg shadow-sm p-6"
-            >
-              <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-                <Users className="w-5 h-5" />
-                Attendance Status
-                <button
-                  onClick={exportPresentStudents}
-                  className="ml-auto inline-flex items-center gap-2 px-3 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm font-semibold"
-                >
-                  <Download className="w-4 h-4" />
-                  Export Present Students
-                </button>
-              </h3>
-
-              <div className="space-y-2 max-h-96 overflow-y-auto">
-                {attendanceList.map((student) => (
-                  <div
-                    key={student.id}
-                    className="flex items-center justify-between p-3 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-slate-800 transition"
-                  >
-                    <div className="flex items-center gap-3">
-                      <img
-                        src={`https://ui-avatars.com/api/?name=${student.name}`}
-                        alt={student.name}
-                        className="w-10 h-10 rounded-full"
+                {sessionToken ? (
+                  <div className="flex flex-col items-center gap-4 w-full">
+                    <div className="bg-white p-4 rounded-2xl shadow-inner border border-gray-200">
+                      <QRCodeSVG
+                        value={`${typeof window !== "undefined" ? window.location.origin : ""}/student/attendance?session=${sessionToken}`}
+                        size={210}
+                        level="M"
                       />
-                      <div>
-                        <p className="font-semibold text-gray-900 dark:text-white">
-                          {student.name}
-                        </p>
-                        <p className="text-sm text-gray-600 dark:text-gray-400">
-                          {student.email}
-                        </p>
-                      </div>
+                    </div>
+                    <div className="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3 text-xs text-gray-500 dark:text-gray-400 space-y-1 w-full text-left">
+                      <p className="font-medium text-gray-700 dark:text-gray-300">
+                        📱 Students scan this QR code with their mobile device.
+                      </p>
+                      <p>
+                        Registered students or non-registered students enter their <strong>Roll Number</strong> to be marked present.
+                      </p>
                     </div>
 
-                    {student.marked ? (
-                      <motion.div
-                        initial={{ scale: 0.8, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        className="flex items-center gap-2 px-3 py-1 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 rounded-lg text-sm font-semibold"
-                      >
-                        <CheckCircle className="w-4 h-4" />
-                        Present
-                      </motion.div>
-                    ) : (
+                    <div className="flex gap-2 w-full mt-2">
                       <button
-                        onClick={() => markStudentPresent(student.id)}
-                        disabled={savingStudentId === student.id}
-                        className="px-3 py-1 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
+                        onClick={activateAttendance}
+                        disabled={markingAttendance}
+                        className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition"
                       >
-                        {savingStudentId === student.id ? "Saving..." : "Mark Present"}
+                        Refresh QR
                       </button>
-                    )}
+                      <button
+                        onClick={deactivateAttendance}
+                        className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-semibold transition"
+                      >
+                        Deactivate QR
+                      </button>
+                    </div>
                   </div>
-                ))}
+                ) : (
+                  <div className="py-10 px-4 text-center w-full">
+                    <div className="w-16 h-16 rounded-full bg-blue-50 dark:bg-blue-950/40 text-blue-600 mx-auto flex items-center justify-center mb-4">
+                      <QrCode className="w-8 h-8" />
+                    </div>
+                    <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">QR is Currently Inactive</p>
+                    <p className="text-xs text-gray-500 mt-1 mb-5">
+                      Click below to generate an active attendance session QR code.
+                    </p>
+                    <button
+                      onClick={activateAttendance}
+                      disabled={markingAttendance}
+                      className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold shadow-sm transition"
+                    >
+                      {markingAttendance ? "Generating..." : "Activate QR Code"}
+                    </button>
+                  </div>
+                )}
+              </motion.div>
+
+              {/* Class Management & Export Box */}
+              <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-800 p-6 space-y-4">
+                <h3 className="font-bold text-gray-900 dark:text-white text-sm">Attendance Date</h3>
+                <input
+                  type="date"
+                  value={selectedDate}
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                  className="w-full px-3.5 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl dark:bg-slate-800 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+
+                <div className="pt-2 border-t border-gray-100 dark:border-gray-800 space-y-2.5">
+                  <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wider">Reports &amp; Actions</h4>
+
+                  {/* Standard Exports */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      onClick={() => exportAttendance("pdf", false)}
+                      disabled={exporting}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-gray-800 dark:text-gray-200 rounded-xl text-xs font-semibold transition"
+                    >
+                      <FileText className="w-4 h-4 text-red-500" />
+                      Export PDF
+                    </button>
+                    <button
+                      onClick={() => exportAttendance("excel", false)}
+                      disabled={exporting}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-gray-800 dark:text-gray-200 rounded-xl text-xs font-semibold transition"
+                    >
+                      <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                      Export Excel
+                    </button>
+                  </div>
+
+                  {/* Finish & Delete Temporary Class Button */}
+                  <button
+                    onClick={() => setConfirmFinishModal(true)}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl text-sm font-bold shadow-sm transition"
+                  >
+                    <Download className="w-4 h-4" />
+                    Finish Session &amp; Export PDF
+                  </button>
+                  <p className="text-[11px] text-gray-400 text-center">
+                    Downloads official PDF and cleans up temporary class.
+                  </p>
+
+                  <div className="pt-3">
+                    <button
+                      onClick={handleDeleteClass}
+                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-xl text-xs font-medium transition"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Delete Class Without Report
+                    </button>
+                  </div>
+                </div>
               </div>
-            </motion.div>
-          </>
+            </div>
+
+            {/* Right 2 Cols: Live Attendance Table */}
+            <div className="lg:col-span-2">
+              <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-800 p-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+                  <div>
+                    <h3 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                      <Users className="w-5 h-5 text-blue-600" />
+                      Live Attendance Records
+                    </h3>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                      Updated in real time every 3 seconds as students scan their QR code.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs px-3 py-1.5 bg-green-50 text-green-700 dark:bg-green-950/40 dark:text-green-300 rounded-lg font-semibold">
+                      {presentCount} Present
+                    </span>
+                  </div>
+                </div>
+
+                {attendanceList.length === 0 ? (
+                  <div className="text-center py-16 px-4 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-dashed border-gray-200 dark:border-gray-800">
+                    <Clock className="w-10 h-10 text-gray-400 mx-auto mb-2" />
+                    <p className="text-sm font-semibold text-gray-700 dark:text-gray-300">
+                      Waiting for students to scan...
+                    </p>
+                    <p className="text-xs text-gray-400 mt-1 max-w-sm mx-auto">
+                      When students scan the QR code and enter their Roll Number, they will immediately appear in this table.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                      <thead className="bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                        <tr>
+                          <th className="py-3 px-4 rounded-l-lg">Roll No.</th>
+                          <th className="py-3 px-4">Student Name</th>
+                          <th className="py-3 px-4">Status</th>
+                          <th className="py-3 px-4">Time</th>
+                          <th className="py-3 px-4 rounded-r-lg text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                        {attendanceList.map((student) => (
+                          <tr key={student.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/50 transition">
+                            <td className="py-3 px-4 font-mono font-bold text-gray-900 dark:text-white">
+                              <span className="inline-block px-2.5 py-1 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 rounded-md text-xs font-semibold">
+                                {student.rollNumber || "-"}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 font-medium text-gray-800 dark:text-gray-200">
+                              {student.name}
+                            </td>
+                            <td className="py-3 px-4">
+                              {student.marked ? (
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-green-100 text-green-800 dark:bg-green-950/60 dark:text-green-300 rounded-full text-xs font-semibold">
+                                  <CheckCircle className="w-3.5 h-3.5" />
+                                  Present
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center px-2 py-0.5 bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400 rounded-full text-xs">
+                                  Absent
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-4 text-xs text-gray-500">
+                              {student.checkInTime
+                                ? new Date(student.checkInTime).toLocaleTimeString("en-IN", {
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  })
+                                : "-"}
+                            </td>
+                            <td className="py-3 px-4 text-right">
+                              {!student.marked && (
+                                <button
+                                  onClick={() => markStudentPresent(student.id)}
+                                  disabled={savingStudentId === student.id}
+                                  className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold transition"
+                                >
+                                  {savingStudentId === student.id ? "Saving..." : "Mark"}
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
         )}
+
+        {/* MODAL: CREATE QUICK CLASS */}
+        <AnimatePresence>
+          {isQuickModalOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl max-w-md w-full p-6 border border-gray-200 dark:border-gray-800 relative"
+              >
+                <button
+                  onClick={() => setIsQuickModalOpen(false)}
+                  className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+
+                <h3 className="text-xl font-bold text-gray-900 dark:text-white flex items-center gap-2 mb-1">
+                  <PlusCircle className="w-5 h-5 text-blue-600" />
+                  Create Quick / Temporary Class
+                </h3>
+                <p className="text-xs text-gray-500 dark:text-gray-400 mb-5">
+                  Set up a temporary class session on the spot. Non-registered students will be able to enter their Roll Numbers upon scanning.
+                </p>
+
+                <form onSubmit={handleCreateQuickClass} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">
+                      Course / Class Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. B.Tech Computer Science, MCA"
+                      value={quickForm.name}
+                      onChange={(e) => setQuickForm({ ...quickForm, name: e.target.value })}
+                      className="w-full px-3.5 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-slate-800 dark:text-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">
+                      Subject Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Design & Analysis of Algorithms"
+                      value={quickForm.subject}
+                      onChange={(e) => setQuickForm({ ...quickForm, subject: e.target.value })}
+                      className="w-full px-3.5 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-slate-800 dark:text-white"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">
+                        Semester
+                      </label>
+                      <select
+                        value={quickForm.semester}
+                        onChange={(e) => setQuickForm({ ...quickForm, semester: e.target.value })}
+                        className="w-full px-3.5 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-slate-800 dark:text-white"
+                      >
+                        {[1, 2, 3, 4, 5, 6, 7, 8].map((sem) => (
+                          <option key={sem} value={sem}>
+                            Semester {sem}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">
+                        Section
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. A"
+                        value={quickForm.section}
+                        onChange={(e) => setQuickForm({ ...quickForm, section: e.target.value })}
+                        className="w-full px-3.5 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-slate-800 dark:text-white"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">
+                      Attendance Date
+                    </label>
+                    <input
+                      type="date"
+                      value={quickForm.date}
+                      onChange={(e) => setQuickForm({ ...quickForm, date: e.target.value })}
+                      className="w-full px-3.5 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-slate-800 dark:text-white"
+                    />
+                  </div>
+
+                  <div className="flex gap-3 pt-3">
+                    <button
+                      type="button"
+                      onClick={() => setIsQuickModalOpen(false)}
+                      className="flex-1 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl text-sm font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-slate-800 transition"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={creatingQuickClass}
+                      className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-bold shadow-sm transition"
+                    >
+                      {creatingQuickClass ? "Creating..." : "Start Attendance"}
+                    </button>
+                  </div>
+                </form>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
+
+        {/* MODAL: FINISH SESSION & DELETE CLASS */}
+        <AnimatePresence>
+          {confirmFinishModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl max-w-md w-full p-6 border border-gray-200 dark:border-gray-800 text-center"
+              >
+                <div className="w-14 h-14 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-600 mx-auto flex items-center justify-center mb-4">
+                  <AlertTriangle className="w-7 h-7" />
+                </div>
+
+                <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-2">
+                  Finish Class &amp; Export Report?
+                </h3>
+                <p className="text-sm text-gray-600 dark:text-gray-300 mb-6">
+                  This will generate and download the complete <strong>PDF Attendance Report</strong> containing all scanned student roll numbers, and then cleanly delete this temporary class session from the database.
+                </p>
+
+                <div className="flex flex-col gap-2.5">
+                  <button
+                    onClick={() => exportAttendance("pdf", true)}
+                    disabled={exporting}
+                    className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold shadow-sm transition flex items-center justify-center gap-2"
+                  >
+                    <Download className="w-4 h-4" />
+                    {exporting ? "Generating PDF & Cleaning Up..." : "Yes, Download PDF & Delete Class"}
+                  </button>
+                  <button
+                    onClick={() => setConfirmFinishModal(false)}
+                    className="w-full py-2.5 border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 rounded-xl text-sm font-semibold hover:bg-gray-50 dark:hover:bg-slate-800 transition"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
       </div>
     </DashboardLayout>
   );

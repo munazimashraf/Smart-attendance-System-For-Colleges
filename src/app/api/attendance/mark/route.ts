@@ -68,18 +68,22 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const classId = searchParams.get("classId");
-    const date = searchParams.get("date") || new Date().toISOString().split("T")[0];
+    const dateStr = searchParams.get("date") || new Date().toISOString().split("T")[0];
 
     if (!classId) {
       return NextResponse.json({ error: "classId is required" }, { status: 400 });
     }
 
+    const startOfDay = new Date(dateStr);
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000);
+
     const attendance = await prisma.attendance.findMany({
       where: {
         classId: classId,
         date: {
-          gte: new Date(date),
-          lt: new Date(new Date(date).getTime() + 24 * 60 * 60 * 1000),
+          gte: startOfDay,
+          lt: endOfDay,
         },
       },
       include: {
@@ -89,9 +93,11 @@ export async function GET(request: NextRequest) {
             email: true,
             firstName: true,
             lastName: true,
+            registrationNumber: true,
           },
         },
       },
+      orderBy: { checkInTime: "asc" },
     });
 
     return NextResponse.json(attendance);
