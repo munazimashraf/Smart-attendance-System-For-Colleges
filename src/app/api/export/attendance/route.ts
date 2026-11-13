@@ -16,26 +16,22 @@ export async function POST(request: NextRequest) {
     const userDepartment = (session.user as any).department;
     const userId = session.user.id;
 
-    const { startDate, endDate, classId, format, presentOnly } = await request.json();
+    const { startDate, endDate: rawEndDate, classId, format, presentOnly } = await request.json();
+
+    // Treat empty string as no end date
+    const endDate = rawEndDate && rawEndDate.trim() !== "" ? rawEndDate.trim() : null;
+    const effectiveStart = startDate ? startDate.trim() : null;
 
     // Build query based on role
     let whereCondition: any = {};
 
-    if (startDate || endDate) {
-      whereCondition.date = {};
-      if (startDate) {
-        // Parse date as local IST midnight to avoid UTC offset issues
-        const start = new Date(startDate + "T00:00:00+05:30");
-        whereCondition.date.gte = start;
-      }
-      if (endDate) {
-        const end = new Date(endDate + "T23:59:59+05:30");
-        whereCondition.date.lte = end;
-      } else if (startDate) {
-        // No end date — fetch only the single start date
-        const end = new Date(startDate + "T23:59:59+05:30");
-        whereCondition.date.lte = end;
-      }
+    if (effectiveStart) {
+      // Parse as IST midnight to avoid UTC offset issues
+      const start = new Date(`${effectiveStart}T00:00:00+05:30`);
+      const end = endDate
+        ? new Date(`${endDate}T23:59:59+05:30`)
+        : new Date(`${effectiveStart}T23:59:59+05:30`);
+      whereCondition.date = { gte: start, lte: end };
     }
 
     if (classId) {
@@ -45,11 +41,20 @@ export async function POST(request: NextRequest) {
       whereCondition.status = "PRESENT";
     }
 
-    // Role-based filtering — merge into existing class condition if any
+    // Role-based filtering
     if (userRole === "TEACHER") {
-      whereCondition.class = { ...(whereCondition.class || {}), teacherId: userId };
+      // Use AND to safely combine classId with teacherId check
+      if (classId) {
+        whereCondition.AND = [
+          { classId: classId },
+          { class: { teacherId: userId } },
+        ];
+        delete whereCondition.classId;
+      } else {
+        whereCondition.class = { teacherId: userId };
+      }
     } else if (userRole === "HOD") {
-      whereCondition.class = { ...(whereCondition.class || {}), department: userDepartment };
+      whereCondition.class = { department: userDepartment };
     }
 
     const attendanceRecords = await prisma.attendance.findMany({
