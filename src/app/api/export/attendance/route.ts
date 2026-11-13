@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth/next";
 import { authConfig } from "@/lib/auth-config";
 import prisma from "@/lib/prisma";
 import * as XLSX from "xlsx";
-import jsPDF from "jspdf";
+// jsPDF is imported dynamically inside generatePDF to avoid browser-global issues in serverless
 
 export async function POST(request: NextRequest) {
   try {
@@ -82,7 +82,7 @@ export async function POST(request: NextRequest) {
     }));
 
     if (format === "pdf") {
-      return generatePDF(formattedData);
+      return await generatePDF(formattedData);
     } else {
       return generateExcel(formattedData);
     }
@@ -131,7 +131,8 @@ function generateExcel(data: any[]) {
   });
 }
 
-function generatePDF(data: any[]) {
+async function generatePDF(data: any[]) {
+  const { default: jsPDF } = await import("jspdf");
   const doc = new jsPDF({
     orientation: "landscape",
     unit: "mm",
