@@ -14,6 +14,7 @@ import {
 import Link from "next/link";
 import axios from "axios";
 import toast from "react-hot-toast";
+import { formatTimeOnly } from "@/lib/timetable";
 
 interface TimetableSlot {
   dayOfWeek: number;
@@ -40,6 +41,15 @@ interface AllottedClass {
 }
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function formatSlotTime(val: string) {
+  if (!val) return "";
+  try {
+    return formatTimeOnly(val);
+  } catch {
+    return val;
+  }
+}
 
 export default function StudentClassesPage() {
   const [classes, setClasses] = useState<AllottedClass[]>([]);
@@ -233,7 +243,7 @@ export default function StudentClassesPage() {
                               className="text-xs text-gray-700 dark:text-gray-300 flex items-center justify-between"
                             >
                               <span className="font-medium text-gray-900 dark:text-gray-100">
-                                {DAYS[slot.dayOfWeek]}: {slot.startTime} - {slot.endTime}
+                                {DAYS[slot.dayOfWeek]}: {formatSlotTime(slot.startTime)} - {formatSlotTime(slot.endTime)}
                               </span>
                               {slot.room && (
                                 <span className="inline-flex items-center gap-1 text-[11px] text-blue-600 dark:text-blue-400 font-semibold">
