@@ -21,6 +21,8 @@ import {
   User,
   Upload,
   Calendar,
+  UserCheck,
+  QrCode,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import toast from "react-hot-toast";
@@ -51,24 +53,26 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
 
     const roleItems: Record<string, any[]> = {
       HOD: [
+        { label: "Student Approvals", href: "/hod/manage-users?tab=pending", icon: UserCheck },
+        { label: "Student Registration QR", href: "/hod/manage-users?tab=qr", icon: QrCode },
+        { label: "Manage Users", href: "/hod/manage-users", icon: Users },
         { label: "Courses & Subjects", href: "/hod/courses", icon: BookOpen },
         { label: "Manage Classes", href: "/hod/manage-classes", icon: BookOpen },
-        { label: "Manage Users", href: "/hod/manage-users", icon: Users },
-        { label: "Take Attendance", href: "/teacher/attendance", icon: Clock },
         { label: "Bulk Import", href: "/hod/bulk-import", icon: Upload },
-        { label: "Reports", href: "/teacher/reports", icon: FileText },
+        { label: "Attendance Reports", href: "/teacher/reports", icon: FileText },
         { label: "Leave Requests", href: "/teacher/leaves", icon: FileText },
       ],
       ADMIN: [
+        { label: "Student Approvals", href: "/hod/manage-users?tab=pending", icon: UserCheck },
+        { label: "Student Registration QR", href: "/hod/manage-users?tab=qr", icon: QrCode },
+        { label: "Manage Users & Allotments", href: "/hod/manage-users", icon: Users },
         { label: "Courses & Subjects", href: "/hod/courses", icon: BookOpen },
         { label: "Manage Classes", href: "/hod/manage-classes", icon: BookOpen },
-        { label: "Manage Users", href: "/hod/manage-users", icon: Users },
         { label: "Add Class & Time Slot", href: "/hod/add-class", icon: BookOpen },
-        { label: "Take Attendance", href: "/teacher/attendance", icon: Clock },
-        { label: "Bulk Import", href: "/hod/bulk-import", icon: Upload },
         { label: "Add Teacher", href: "/hod/add-teacher", icon: UserPlus },
         { label: "Add Student", href: "/hod/add-student", icon: Users },
-        { label: "Reports", href: "/teacher/reports", icon: FileText },
+        { label: "Attendance Reports", href: "/teacher/reports", icon: FileText },
+        { label: "Bulk Import", href: "/hod/bulk-import", icon: Upload },
       ],
       TEACHER: [
         { label: "Take Attendance", href: "/teacher/attendance", icon: Clock },
@@ -117,8 +121,8 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
     return [
       { label: "Home", href: "/dashboard", icon: Home },
       { label: "Users", href: "/hod/manage-users", icon: Users },
+      { label: "Approvals", href: "/hod/manage-users?tab=pending", icon: UserCheck },
       { label: "Timetable", href: "/timetable", icon: Calendar },
-      { label: "Courses", href: "/hod/courses", icon: BookOpen },
       { label: "Profile", href: "/profile", icon: User },
     ];
   };

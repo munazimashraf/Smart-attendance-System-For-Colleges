@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import DashboardLayout from "@/components/layout/dashboard-layout";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -79,7 +80,10 @@ interface AvailableClass {
   semester: number;
 }
 
-export default function ManageUsersPage() {
+function ManageUsersContent() {
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get("tab");
+
   const [users, setUsers] = useState<User[]>([]);
   const [pendingStudents, setPendingStudents] = useState<PendingStudent[]>([]);
   const [availableClasses, setAvailableClasses] = useState<AvailableClass[]>([]);
@@ -125,6 +129,15 @@ export default function ManageUsersPage() {
   const [saving, setSaving] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [approvingId, setApprovingId] = useState<string | null>(null);
+  const [approvingAll, setApprovingAll] = useState(false);
+
+  useEffect(() => {
+    if (tabParam === "pending") {
+      setCurrentTab("PENDING");
+    } else if (tabParam === "qr") {
+      setShowQrModal(true);
+    }
+  }, [tabParam]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -198,7 +211,7 @@ export default function ManageUsersPage() {
   };
 
   const handleDelete = async (id: string, name: string) => {
-    if (!confirm(`Are you sure you want to permanently delete ${name}? This will remove all their records.`)) return;
+    if (!confirm(`Are you sure you want to permanently delete/reject ${name}?`)) return;
 
     try {
       await axios.delete(`/api/users/${id}`);
@@ -218,17 +231,33 @@ export default function ManageUsersPage() {
       });
 
       toast.success(
-        `Approved! ${student.firstName} ${student.lastName} is now active and enrolled in ${res.data.enrolledCount} subjects.`
+        res.data?.message || `Accepted! ${student.firstName} ${student.lastName} is now active and enrolled in all subjects.`
       );
 
-      // Refresh data
       setPendingStudents((prev) => prev.filter((p) => p.id !== student.id));
       fetchUsers();
     } catch (error: any) {
       console.error("Approve student error:", error);
-      toast.error(error.response?.data?.error || "Failed to approve student");
+      toast.error(error.response?.data?.error || "Failed to accept student");
     } finally {
       setApprovingId(null);
+    }
+  };
+
+  const handleApproveAll = async () => {
+    if (pendingStudents.length === 0) return;
+    if (!confirm(`Are you sure you want to accept and enroll all ${pendingStudents.length} pending students?`)) return;
+
+    try {
+      setApprovingAll(true);
+      const res = await axios.post("/api/users/approve-all");
+      toast.success(res.data.message || `Accepted all ${res.data.approvedCount} students!`);
+      setPendingStudents([]);
+      fetchUsers();
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to accept all students");
+    } finally {
+      setApprovingAll(false);
     }
   };
 
@@ -246,7 +275,7 @@ export default function ManageUsersPage() {
       role: user.role || "STUDENT",
       registrationNumber: user.registrationNumber || "",
       phone: user.phone || "",
-      password: "", // blank unless resetting
+      password: "",
       assignedClassIds: existingClassIds,
     });
     setShowPassword(false);
@@ -329,9 +358,19 @@ export default function ManageUsersPage() {
       }
 
       const res = await axios.put(`/api/users/${editingUser.id}`, payload);
-      toast.success("User details and class allotments updated successfully!");
 
+      // If user was pending, approve them too!
+      const isPending = pendingStudents.some((p) => p.id === editingUser.id);
+      if (isPending) {
+        await axios.post(`/api/users/${editingUser.id}/approve`, {
+          courseName: editForm.subject,
+        });
+        setPendingStudents((prev) => prev.filter((p) => p.id !== editingUser.id));
+      }
+
+      toast.success("User details and class allotments saved successfully!");
       setUsers((prev) => prev.map((u) => (u.id === editingUser.id ? res.data : u)));
+      fetchUsers();
       closeEditModal();
     } catch (error: any) {
       console.error("Save user error:", error);
@@ -385,10 +424,10 @@ export default function ManageUsersPage() {
             </div>
             <div>
               <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-                Manage Users & Class Allotments
+                Manage Users & Enrollment Requests
               </h1>
               <p className="text-blue-100 text-sm sm:text-base mt-1">
-                Admin control for student enrollment, registration approvals, and class allotments.
+                Oversee student registrations, review pending QR submissions, reset passwords, and manage class allotments.
               </p>
             </div>
           </div>
@@ -441,7 +480,7 @@ export default function ManageUsersPage() {
             }`}
           >
             <Clock className="w-4 h-4" />
-            <span>Pending Approvals</span>
+            <span>Student Registration Requests</span>
             {pendingStudents.length > 0 && (
               <span
                 className={`px-2 py-0.5 rounded-full text-xs font-extrabold ${
@@ -463,20 +502,37 @@ export default function ManageUsersPage() {
               <div>
                 <h3 className="font-bold text-amber-900 dark:text-amber-200 text-sm flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-amber-600" />
-                  <span>Student Self-Registrations Awaiting Confirmation</span>
+                  <span>Student Self-Registrations Awaiting Admin Acceptance</span>
                 </h3>
                 <p className="text-xs text-amber-700/90 dark:text-amber-400 mt-0.5">
-                  Students who scanned the Registration QR code and entered their details. Confirm to enroll them automatically.
+                  Students who scanned the Registration QR code and entered their details. Accept to activate them and enroll them into all course subjects.
                 </p>
               </div>
 
-              <button
-                onClick={() => setShowQrModal(true)}
-                className="px-3.5 py-1.5 text-xs font-bold rounded-xl bg-amber-600 hover:bg-amber-700 text-white inline-flex items-center gap-1.5 transition self-start sm:self-auto"
-              >
-                <QrCode className="w-3.5 h-3.5" />
-                <span>Show QR Code</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                {pendingStudents.length > 0 && (
+                  <button
+                    onClick={handleApproveAll}
+                    disabled={approvingAll}
+                    className="px-3.5 py-1.5 text-xs font-bold rounded-xl bg-green-600 hover:bg-green-700 text-white inline-flex items-center gap-1.5 transition shadow-sm disabled:opacity-50"
+                  >
+                    {approvingAll ? (
+                      <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    ) : (
+                      <Check className="w-3.5 h-3.5" />
+                    )}
+                    <span>Accept & Enroll All ({pendingStudents.length})</span>
+                  </button>
+                )}
+
+                <button
+                  onClick={() => setShowQrModal(true)}
+                  className="px-3.5 py-1.5 text-xs font-bold rounded-xl bg-amber-600 hover:bg-amber-700 text-white inline-flex items-center gap-1.5 transition"
+                >
+                  <QrCode className="w-3.5 h-3.5" />
+                  <span>Show QR Code</span>
+                </button>
+              </div>
             </div>
 
             <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden">
@@ -488,9 +544,9 @@ export default function ManageUsersPage() {
               ) : pendingStudents.length === 0 ? (
                 <div className="p-12 text-center text-gray-500 text-sm">
                   <CheckCircle2 className="w-12 h-12 text-green-500 mx-auto mb-3 opacity-80" />
-                  <p className="font-bold text-gray-700 dark:text-gray-300">No Pending Registrations</p>
+                  <p className="font-bold text-gray-700 dark:text-gray-300">No Pending Student Requests</p>
                   <p className="text-xs text-gray-400 mt-1">
-                    All students are confirmed. Share the Student Registration QR code to invite new students.
+                    All students are accepted and enrolled. Have new students scan the Registration QR code.
                   </p>
                 </div>
               ) : (
@@ -503,7 +559,7 @@ export default function ManageUsersPage() {
                         <th className="px-5 py-3.5">Department</th>
                         <th className="px-5 py-3.5">Requested Course</th>
                         <th className="px-5 py-3.5">Submitted On</th>
-                        <th className="px-5 py-3.5 text-right">Confirm / Action</th>
+                        <th className="px-5 py-3.5 text-right">Accept / Review</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100 dark:divide-gray-800/80">
@@ -565,14 +621,35 @@ export default function ManageUsersPage() {
                                 onClick={() => handleApproveStudent(student)}
                                 disabled={approvingId === student.id}
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white rounded-xl text-xs font-bold shadow-sm transition disabled:opacity-50"
-                                title="Confirm registration and enroll student into all subjects"
+                                title="Accept registration and enroll student into all subjects"
                               >
                                 {approvingId === student.id ? (
                                   <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                                 ) : (
                                   <UserCheck className="w-3.5 h-3.5" />
                                 )}
-                                <span>Confirm & Enroll</span>
+                                <span>Accept & Enroll</span>
+                              </button>
+
+                              <button
+                                onClick={() =>
+                                  openEditModal({
+                                    id: student.id,
+                                    firstName: student.firstName,
+                                    lastName: student.lastName,
+                                    email: student.email,
+                                    department: student.department,
+                                    semester: student.semester,
+                                    registrationNumber: student.registrationNumber,
+                                    phone: student.phone,
+                                    subject: student.subject,
+                                    role: "STUDENT",
+                                  })
+                                }
+                                className="p-1.5 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-lg transition"
+                                title="Edit details before accepting"
+                              >
+                                <Edit3 className="w-4 h-4" />
                               </button>
 
                               <button
@@ -879,7 +956,7 @@ export default function ManageUsersPage() {
                     Students scan this with their phone camera
                   </p>
                   <p className="text-[11px] text-gray-500 dark:text-gray-400 max-w-xs mx-auto">
-                    They enter name, roll number, email, and password. You will confirm their registration right here in <strong>Pending Approvals</strong>.
+                    Students enter their own details (Roll No, Email, Password, Course). You will accept their request in <strong>Student Registration Requests</strong>.
                   </p>
                 </div>
 
@@ -1267,12 +1344,12 @@ export default function ManageUsersPage() {
                     {saving ? (
                       <>
                         <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                        <span>Saving Changes...</span>
+                        <span>Saving Details...</span>
                       </>
                     ) : (
                       <>
                         <Check className="w-4 h-4" />
-                        <span>Save All Details</span>
+                        <span>Save & Confirm Details</span>
                       </>
                     )}
                   </button>
@@ -1283,5 +1360,22 @@ export default function ManageUsersPage() {
         </AnimatePresence>
       </div>
     </DashboardLayout>
+  );
+}
+
+export default function ManageUsersPage() {
+  return (
+    <Suspense
+      fallback={
+        <DashboardLayout>
+          <div className="p-12 text-center text-gray-500 text-sm">
+            <div className="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+            Loading user & enrollment manager...
+          </div>
+        </DashboardLayout>
+      }
+    >
+      <ManageUsersContent />
+    </Suspense>
   );
 }

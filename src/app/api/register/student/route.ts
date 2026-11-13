@@ -2,38 +2,55 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import bcrypt from "bcrypt";
 
-// GET: Public list of courses and departments for registration dropdown
+export const dynamic = "force-dynamic";
+
+// GET: Public list of courses, subjects and departments for student registration
 export async function GET() {
   try {
     const classes = await prisma.class.findMany({
       select: {
         name: true,
+        subject: true,
         department: true,
+        semester: true,
       },
     });
 
-    const coursesSet = new Set<string>();
+    const coursesMap = new Map<string, { department: string; subjects: string[] }>();
     const deptSet = new Set<string>();
 
     classes.forEach((c) => {
-      if (c.name) coursesSet.add(c.name);
       if (c.department) deptSet.add(c.department);
+      if (c.name) {
+        const existing = coursesMap.get(c.name) || { department: c.department, subjects: [] };
+        if (c.subject && !existing.subjects.includes(c.subject)) {
+          existing.subjects.push(c.subject);
+        }
+        coursesMap.set(c.name, existing);
+      }
     });
 
-    // Add defaults if empty
     if (deptSet.size === 0) {
       deptSet.add("Computer Science");
       deptSet.add("Information Technology");
     }
 
+    const courseList = Array.from(coursesMap.entries()).map(([name, data]) => ({
+      courseName: name,
+      department: data.department,
+      subjects: data.subjects,
+    }));
+
     return NextResponse.json({
-      courses: Array.from(coursesSet).sort(),
+      courses: courseList,
+      courseNames: Array.from(coursesMap.keys()).sort(),
       departments: Array.from(deptSet).sort(),
     });
   } catch (error) {
     console.error("Fetch registration options error:", error);
     return NextResponse.json({
       courses: [],
+      courseNames: ["B.Tech CSE / MCA", "MCA 1st Sem"],
       departments: ["Computer Science", "Information Technology"],
     });
   }
@@ -75,7 +92,7 @@ export async function POST(request: NextRequest) {
     }
     if (!registrationNumber?.trim()) {
       return NextResponse.json(
-        { error: "Roll Number / Registration Number is required" },
+        { error: "Student University Roll Number / Registration Number is required" },
         { status: 400 }
       );
     }
@@ -108,7 +125,7 @@ export async function POST(request: NextRequest) {
     // Hash password securely
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    // Create student user with isActive: false (Pending Admin Approval)
+    // Create student user with isActive: false (Pending Admin Confirmation)
     const newUser = await prisma.user.create({
       data: {
         firstName: firstName.trim(),
@@ -120,8 +137,8 @@ export async function POST(request: NextRequest) {
         department: department?.trim() || "Computer Science",
         semester: semester ? Number(semester) : 1,
         phone: phone?.trim() || null,
-        subject: courseName?.trim() || null, // temporary store for requested course
-        isActive: false, // PENDING CONFIRMATION
+        subject: courseName?.trim() || "B.Tech CSE / MCA", // holds the requested course
+        isActive: false, // PENDING CONFIRMATION BY ADMIN
       },
     });
 

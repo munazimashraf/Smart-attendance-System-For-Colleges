@@ -23,6 +23,12 @@ import {
 import axios from "axios";
 import toast from "react-hot-toast";
 
+interface CourseOption {
+  courseName: string;
+  department: string;
+  subjects: string[];
+}
+
 function StudentRegistrationContent() {
   const searchParams = useSearchParams();
   const preselectedCourse = searchParams.get("course") || "";
@@ -39,7 +45,7 @@ function StudentRegistrationContent() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
-  const [availableCourses, setAvailableCourses] = useState<string[]>([]);
+  const [courseOptions, setCourseOptions] = useState<CourseOption[]>([]);
   const [availableDepartments, setAvailableDepartments] = useState<string[]>([]);
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -53,10 +59,10 @@ function StudentRegistrationContent() {
   const fetchRegistrationOptions = async () => {
     try {
       const res = await axios.get("/api/register/student");
-      if (res.data?.courses) {
-        setAvailableCourses(res.data.courses);
+      if (res.data?.courses && Array.isArray(res.data.courses)) {
+        setCourseOptions(res.data.courses);
         if (!preselectedCourse && res.data.courses.length > 0) {
-          setCourseName(res.data.courses[0]);
+          setCourseName(res.data.courses[0].courseName);
         }
       }
       if (res.data?.departments && res.data.departments.length > 0) {
@@ -70,6 +76,9 @@ function StudentRegistrationContent() {
     }
   };
 
+  const selectedCourseObj = courseOptions.find((c) => c.courseName === courseName);
+  const selectedSubjects = selectedCourseObj?.subjects || [];
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -78,7 +87,7 @@ function StudentRegistrationContent() {
       return;
     }
     if (!registrationNumber.trim()) {
-      toast.error("Please enter your Roll / Registration Number");
+      toast.error("Please enter your University Roll Number / Registration Number");
       return;
     }
     if (!email.trim()) {
@@ -104,7 +113,7 @@ function StudentRegistrationContent() {
         phone: phone.trim() || null,
         department: department.trim(),
         semester: Number(semester),
-        courseName: courseName.trim(),
+        courseName: courseName.trim() || "B.Tech CSE / MCA",
         password,
       };
 
@@ -113,7 +122,8 @@ function StudentRegistrationContent() {
         name: `${firstName} ${lastName}`,
         email,
         registrationNumber,
-        courseName,
+        courseName: courseName.trim() || "B.Tech CSE / MCA",
+        subjectsCount: selectedSubjects.length,
       });
       setSubmitted(true);
       toast.success(res.data.message || "Registration submitted!");
@@ -145,7 +155,7 @@ function StudentRegistrationContent() {
             Registration Submitted!
           </h2>
           <p className="text-sm text-gray-600 dark:text-gray-400 mt-2 leading-relaxed">
-            Welcome, <strong>{submittedData?.name}</strong>! Your registration has been safely received.
+            Welcome, <strong>{submittedData?.name}</strong>! Your academic registration has been safely received.
           </p>
         </div>
 
@@ -165,7 +175,7 @@ function StudentRegistrationContent() {
           <div className="flex justify-between py-1">
             <span className="text-gray-500">Requested Course:</span>
             <span className="font-semibold text-purple-600 dark:text-purple-400">
-              {submittedData?.courseName || "General Course"}
+              {submittedData?.courseName} ({submittedData?.subjectsCount || 0} subjects)
             </span>
           </div>
         </div>
@@ -176,7 +186,7 @@ function StudentRegistrationContent() {
             What happens next?
           </p>
           <p>
-            Your Department Administrator / HOD will review your details and confirm your enrollment. Once confirmed, you can log in to view your class allotment, scan attendance, and view timetables.
+            The Department Administrator / HOD will review your details and accept your enrollment request. Once confirmed by Admin, your account is activated and you can immediately log in to access your classes and scan attendance.
           </p>
         </div>
 
@@ -214,10 +224,10 @@ function StudentRegistrationContent() {
           <span>Student Self-Registration Portal</span>
         </div>
         <h1 className="text-xl sm:text-2xl font-extrabold text-gray-900 dark:text-white">
-          Join Department & Classes
+          Enter Your Academic Details
         </h1>
         <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 max-w-md mx-auto">
-          Scan the QR or enter your academic details below. Your account will be activated once confirmed by the Department Admin.
+          Please provide your official information below. Your enrollment will be verified and accepted by the Department Administrator.
         </p>
       </div>
 
@@ -264,7 +274,7 @@ function StudentRegistrationContent() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">
-              University Roll Number *
+              University Roll Number / Reg No *
             </label>
             <div className="relative">
               <Hash className="absolute left-3 top-2.5 w-4 h-4 text-gray-400" />
@@ -309,7 +319,7 @@ function StudentRegistrationContent() {
                 type="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="+91..."
+                placeholder="+91 9999999999"
                 className="w-full pl-9 pr-3 py-2 text-sm border border-gray-200 dark:border-gray-700 rounded-xl dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
               />
             </div>
@@ -350,21 +360,21 @@ function StudentRegistrationContent() {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="sm:col-span-2">
             <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">
-              Select Course / Program *
+              Course / Program to Enroll In *
             </label>
             <div className="relative">
               <BookOpen className="absolute left-3 top-2.5 w-4 h-4 text-gray-400" />
               <select
                 value={courseName}
                 onChange={(e) => setCourseName(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 text-sm border border-gray-200 dark:border-gray-700 rounded-xl dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                className="w-full pl-9 pr-3 py-2 text-sm border border-gray-200 dark:border-gray-700 rounded-xl dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none font-semibold"
               >
-                {availableCourses.length === 0 ? (
-                  <option value="General Course">General Course</option>
+                {courseOptions.length === 0 ? (
+                  <option value="B.Tech CSE / MCA">B.Tech CSE / MCA</option>
                 ) : (
-                  availableCourses.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
+                  courseOptions.map((c) => (
+                    <option key={c.courseName} value={c.courseName}>
+                      {c.courseName} ({c.subjects.length} subjects)
                     </option>
                   ))
                 )}
@@ -389,6 +399,28 @@ function StudentRegistrationContent() {
             </select>
           </div>
         </div>
+
+        {/* Course Subjects Preview */}
+        {selectedSubjects.length > 0 && (
+          <div className="bg-blue-50/60 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-900/40 rounded-xl p-3 text-xs">
+            <p className="font-bold text-blue-900 dark:text-blue-200 mb-1.5 flex items-center gap-1.5">
+              <span>📚 Subjects Included in this Course ({selectedSubjects.length}):</span>
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {selectedSubjects.map((subj, idx) => (
+                <span
+                  key={idx}
+                  className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 text-[11px] font-medium"
+                >
+                  {subj}
+                </span>
+              ))}
+            </div>
+            <p className="text-[10px] text-blue-600 dark:text-blue-400 mt-1.5 italic">
+              * Once your registration is accepted by Admin, you will be automatically enrolled in all these subjects.
+            </p>
+          </div>
+        )}
 
         {/* Passwords */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -444,11 +476,11 @@ function StudentRegistrationContent() {
           {submitting ? (
             <>
               <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-              <span>Submitting Details...</span>
+              <span>Submitting Details for Approval...</span>
             </>
           ) : (
             <>
-              <span>Submit Registration for Approval</span>
+              <span>Submit Registration for Admin Approval</span>
               <ArrowRight className="w-4 h-4" />
             </>
           )}
