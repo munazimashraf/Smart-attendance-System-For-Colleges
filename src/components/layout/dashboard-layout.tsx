@@ -50,11 +50,13 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
 
     const roleItems: Record<string, any[]> = {
       HOD: [
+        { label: "Courses & Subjects", href: "/hod/courses", icon: BookOpen },
         { label: "Attendance", href: "/teacher/attendance", icon: Clock },
         { label: "Reports", href: "/teacher/reports", icon: FileText },
         { label: "Leave Requests", href: "/teacher/leaves", icon: FileText },
       ],
       ADMIN: [
+        { label: "Courses & Subjects", href: "/hod/courses", icon: BookOpen },
         { label: "Add Class & Time Slot", href: "/hod/add-class", icon: BookOpen },
         { label: "Manage Classes & Schedule", href: "/hod/manage-classes", icon: BookOpen },
         { label: "Add Teacher", href: "/hod/add-teacher", icon: UserPlus },

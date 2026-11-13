@@ -4,9 +4,22 @@ import { useState, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import DashboardLayout from "@/components/layout/dashboard-layout";
 import { motion } from "framer-motion";
-import { UserPlus, CheckCircle } from "lucide-react";
+import { UserPlus, CheckCircle, GraduationCap, BookOpen, Hash } from "lucide-react";
 import axios from "axios";
 import toast from "react-hot-toast";
+import Link from "next/link";
+
+interface Course {
+  courseName: string;
+  department: string;
+  totalSubjects: number;
+  subjects: Array<{
+    id: string;
+    subject: string;
+    semester: number;
+    section: string;
+  }>;
+}
 
 export default function AddStudentPage() {
   const { data: session } = useSession();
@@ -17,12 +30,12 @@ export default function AddStudentPage() {
   const [registrationNumber, setRegistrationNumber] = useState("");
   const [department, setDepartment] = useState("");
   const [semester, setSemester] = useState(1);
-  const [enrollClassId, setEnrollClassId] = useState("");
-  const [classes, setClasses] = useState<any[]>([]);
+  const [selectedCourse, setSelectedCourse] = useState("");
+  const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [enrolledSubjectsCount, setEnrolledSubjectsCount] = useState(0);
 
-  // Auto-set department from session
   useEffect(() => {
     const hodDepartment = (session?.user as any)?.department;
     if (hodDepartment) {
@@ -31,25 +44,39 @@ export default function AddStudentPage() {
   }, [session]);
 
   useEffect(() => {
-    fetchClasses();
+    fetchCourses();
   }, []);
 
-  const fetchClasses = async () => {
+  const fetchCourses = async () => {
     try {
-      const res = await axios.get("/api/classes");
-      setClasses(res.data);
-      if (res.data.length > 0) setEnrollClassId(res.data[0].id);
+      const res = await axios.get("/api/courses");
+      setCourses(res.data);
+      if (res.data.length > 0 && !selectedCourse) {
+        setSelectedCourse(res.data[0].courseName);
+      }
     } catch (error) {
-      console.error("Failed to load classes:", error);
-      toast.error("Failed to load classes");
+      console.error("Failed to load courses:", error);
     }
   };
+
+  const currentCourse = courses.find((c) => c.courseName === selectedCourse);
+  const courseSubjects = currentCourse?.subjects || [];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!firstName || !lastName || !email) {
-      toast.error("Please fill all required fields");
+    if (!firstName.trim() || !lastName.trim() || !email.trim()) {
+      toast.error("Please fill all required student details");
+      return;
+    }
+
+    if (!registrationNumber.trim()) {
+      toast.error("Student Roll Number / Registration Number is required");
+      return;
+    }
+
+    if (!selectedCourse) {
+      toast.error("Please select a course to enroll the student in");
       return;
     }
 
@@ -57,33 +84,37 @@ export default function AddStudentPage() {
     setSuccess(false);
 
     try {
-      // Register the student
+      // 1. Register the student with Roll Number
       const res = await axios.post("/api/register", {
-        email,
+        email: email.trim(),
         password,
-        firstName,
-        lastName,
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
         role: "STUDENT",
-        department,
-        semester,
-        registrationNumber: registrationNumber || null,
+        department: department || currentCourse?.department || "CSE",
+        semester: Number(semester),
+        registrationNumber: registrationNumber.trim(),
       });
 
       const newStudent = res.data;
 
-      // Enroll in class if selected
-      if (enrollClassId) {
-        try {
-          await axios.post("/api/classes/enroll", {
-            studentId: newStudent.id,
-            classId: enrollClassId,
-          });
-        } catch {
-          // Enrollment might fail, continue anyway
-        }
+      // 2. Automatically enroll student in all subjects of the selected course
+      let count = 0;
+      try {
+        const enrollRes = await axios.post("/api/classes/enroll", {
+          studentId: newStudent.id,
+          courseName: selectedCourse,
+          semester: Number(semester),
+        });
+        count = enrollRes.data.enrolledCount || 0;
+        setEnrolledSubjectsCount(count);
+      } catch (enrollErr) {
+        console.error("Course enrollment notice:", enrollErr);
       }
 
-      toast.success(`Student ${firstName} ${lastName} added successfully!`);
+      toast.success(
+        `Student ${firstName} ${lastName} (Roll No: ${registrationNumber.trim()}) registered and enrolled in ${selectedCourse} (${count} subjects)!`
+      );
       setSuccess(true);
 
       // Reset form
@@ -92,10 +123,8 @@ export default function AddStudentPage() {
       setEmail("");
       setPassword("Demo@123");
       setRegistrationNumber("");
-      setSemester(1);
-      setEnrollClassId(classes.length > 0 ? classes[0].id : "");
 
-      setTimeout(() => setSuccess(false), 3000);
+      setTimeout(() => setSuccess(false), 5000);
     } catch (error: any) {
       const msg = error?.response?.data?.error || "Failed to add student";
       toast.error(msg);
@@ -111,14 +140,14 @@ export default function AddStudentPage() {
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="bg-gradient-to-r from-blue-600 to-indigo-600 rounded-xl p-6 text-white"
+          className="bg-gradient-to-r from-blue-600 to-indigo-600 rounded-xl p-6 text-white shadow-md"
         >
           <div className="flex items-center gap-3">
-            <UserPlus className="w-8 h-8" />
+            <UserPlus className="w-8 h-8 flex-shrink-0" />
             <div>
               <h2 className="text-2xl font-bold">Add New Student</h2>
-              <p className="text-blue-100 mt-1">
-                Create a new student account and enroll them in a class
+              <p className="text-blue-100 mt-1 text-sm">
+                Register a student with Roll Number and automatically allot all course subjects
               </p>
             </div>
           </div>
@@ -129,12 +158,17 @@ export default function AddStudentPage() {
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="bg-green-100 dark:bg-green-900/30 border border-green-300 dark:border-green-700 rounded-lg p-4 flex items-center gap-3"
+            className="bg-green-100 dark:bg-green-900/30 border border-green-300 dark:border-green-700 rounded-xl p-4 flex items-center gap-3"
           >
-            <CheckCircle className="w-6 h-6 text-green-600" />
-            <p className="font-semibold text-green-800 dark:text-green-400">
-              Student added successfully!
-            </p>
+            <CheckCircle className="w-6 h-6 text-green-600 flex-shrink-0" />
+            <div>
+              <p className="font-semibold text-green-800 dark:text-green-300">
+                Student added and enrolled successfully!
+              </p>
+              <p className="text-xs text-green-700 dark:text-green-400 mt-0.5">
+                Allotted {enrolledSubjectsCount} subjects under {selectedCourse}. Student can now mark attendance using their Roll Number.
+              </p>
+            </div>
           </motion.div>
         )}
 
@@ -143,12 +177,32 @@ export default function AddStudentPage() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.1 }}
-          className="bg-white dark:bg-slate-900 rounded-lg shadow-sm p-6"
+          className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-800 p-6 sm:p-8"
         >
           <form onSubmit={handleSubmit} className="space-y-5">
+            {/* Roll Number Section (Highlighted) */}
+            <div className="p-4 bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-xl space-y-1.5">
+              <label className="flex items-center gap-2 text-sm font-bold text-blue-900 dark:text-blue-300">
+                <Hash className="w-4 h-4 text-blue-600" />
+                Roll Number / Registration Number *
+              </label>
+              <input
+                type="text"
+                value={registrationNumber}
+                onChange={(e) => setRegistrationNumber(e.target.value)}
+                placeholder="e.g. 2024-MCA-01 or CSE-042"
+                className="w-full px-4 py-2.5 border border-blue-300 dark:border-blue-700 rounded-lg dark:bg-slate-800 dark:text-white font-mono text-base focus:ring-2 focus:ring-blue-500 bg-white"
+                required
+              />
+              <p className="text-xs text-blue-700 dark:text-blue-400">
+                Students will enter this Roll Number when scanning classroom QR codes to mark attendance.
+              </p>
+            </div>
+
+            {/* Name Fields */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
                   First Name *
                 </label>
                 <input
@@ -156,12 +210,12 @@ export default function AddStudentPage() {
                   value={firstName}
                   onChange={(e) => setFirstName(e.target.value)}
                   placeholder="John"
-                  className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-blue-500"
                   required
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
                   Last Name *
                 </label>
                 <input
@@ -169,72 +223,57 @@ export default function AddStudentPage() {
                   value={lastName}
                   onChange={(e) => setLastName(e.target.value)}
                   placeholder="Doe"
-                  className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-blue-500"
                   required
                 />
               </div>
             </div>
 
+            {/* Email & Password */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                  Email *
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                  Email Address *
                 </label>
                 <input
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="student@university.edu"
-                  className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-blue-500"
                   required
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                  Registration Number
-                </label>
-                <input
-                  type="text"
-                  value={registrationNumber}
-                  onChange={(e) => setRegistrationNumber(e.target.value)}
-                  placeholder="e.g., S2024001"
-                  className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-                <p className="text-xs text-gray-500 mt-1">For password reset</p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
                   Password
                 </label>
                 <input
                   type="text"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-blue-500"
                 />
                 <p className="text-xs text-gray-500 mt-1">Default: Demo@123</p>
               </div>
+            </div>
+
+            {/* Department & Semester */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                  Department *
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                  Department
                 </label>
                 <input
                   type="text"
                   value={department}
                   onChange={(e) => setDepartment(e.target.value)}
-                  placeholder="e.g. CSE"
-                  className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  required
+                  placeholder="e.g. Computer Science"
+                  className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-blue-500"
                 />
               </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
                   Semester
                 </label>
                 <input
@@ -243,41 +282,90 @@ export default function AddStudentPage() {
                   max="8"
                   value={semester}
                   onChange={(e) => setSemester(Number(e.target.value))}
-                  className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-blue-500"
                 />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                  Enroll in Class
-                </label>
-                <select
-                  value={enrollClassId}
-                  onChange={(e) => setEnrollClassId(e.target.value)}
-                  className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="">Select a class</option>
-                  {classes.map((cls) => (
-                    <option key={cls.id} value={cls.id}>
-                      {cls.name} - {cls.subject}
-                    </option>
-                  ))}
-                </select>
               </div>
             </div>
 
+            {/* Course Selection (Allots all subjects in this course!) */}
+            <div className="space-y-2 pt-2 border-t border-gray-200 dark:border-gray-700">
+              <div className="flex items-center justify-between">
+                <label className="flex items-center gap-2 text-sm font-bold text-gray-900 dark:text-white">
+                  <GraduationCap className="w-5 h-5 text-indigo-600" />
+                  Select Course (Enrolls into All Subjects) *
+                </label>
+                <Link
+                  href="/hod/courses"
+                  className="text-xs text-blue-600 hover:text-blue-700 font-medium"
+                >
+                  + Manage Courses & Subjects
+                </Link>
+              </div>
+
+              {courses.length === 0 ? (
+                <div className="p-4 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-xl text-xs text-yellow-800 dark:text-yellow-300 space-y-1">
+                  <p className="font-semibold">No courses created yet.</p>
+                  <p>
+                    Go to{" "}
+                    <Link href="/hod/courses" className="underline font-bold">
+                      Courses & Subjects
+                    </Link>{" "}
+                    to create a course (e.g. MCA, B.Tech CSE) first.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <select
+                    value={selectedCourse}
+                    onChange={(e) => setSelectedCourse(e.target.value)}
+                    className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-xl dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-indigo-500 font-medium text-base"
+                    required
+                  >
+                    <option value="">-- Choose Course --</option>
+                    {courses.map((c) => (
+                      <option key={c.courseName} value={c.courseName}>
+                        {c.courseName} ({c.totalSubjects} {c.totalSubjects === 1 ? "Subject" : "Subjects"})
+                      </option>
+                    ))}
+                  </select>
+
+                  {/* Alloted Subjects Preview */}
+                  {selectedCourse && courseSubjects.length > 0 && (
+                    <div className="p-3.5 bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 rounded-xl space-y-2">
+                      <p className="text-xs font-semibold text-indigo-900 dark:text-indigo-300 flex items-center gap-1.5">
+                        <BookOpen className="w-4 h-4 text-indigo-600" />
+                        This student will be automatically enrolled in all {courseSubjects.length} subjects:
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {courseSubjects.map((s) => (
+                          <span
+                            key={s.id}
+                            className="text-xs px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 text-indigo-800 dark:text-indigo-200 font-medium border border-indigo-200 dark:border-indigo-800 shadow-sm"
+                          >
+                            {s.subject} (Sem {s.semester})
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
+            {/* Submit Button */}
             <motion.button
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
+              whileHover={{ scale: 1.01 }}
+              whileTap={{ scale: 0.99 }}
               type="submit"
               disabled={loading}
-              className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-semibold py-3 rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-semibold py-3.5 rounded-xl shadow-md transition disabled:opacity-50 disabled:cursor-not-allowed text-base"
             >
               {loading ? (
-                "Adding Student..."
+                "Adding Student & Alloting Subjects..."
               ) : (
                 <>
                   <UserPlus className="w-5 h-5" />
-                  Add Student
+                  Add Student & Allot Course Subjects
                 </>
               )}
             </motion.button>

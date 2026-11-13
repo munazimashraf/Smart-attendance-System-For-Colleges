@@ -12,6 +12,7 @@ interface Student {
   name: string;
   email: string;
   avatar?: string;
+  rollNumber?: string;
 }
 
 export default function TeacherStudentsPage() {
@@ -57,7 +58,8 @@ export default function TeacherStudentsPage() {
   const filteredStudents = students.filter(
     (s) =>
       s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.email.toLowerCase().includes(searchQuery.toLowerCase())
+      s.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (s.rollNumber && s.rollNumber.toLowerCase().includes(searchQuery.toLowerCase()))
   );
 
   return (
@@ -121,10 +123,17 @@ export default function TeacherStudentsPage() {
                       className="w-10 h-10 rounded-full flex-shrink-0"
                     />
                     <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-gray-900 dark:text-white text-sm truncate">
-                        {student.name}
-                      </p>
-                      <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
+                      <div className="flex items-center gap-2">
+                        <p className="font-semibold text-gray-900 dark:text-white text-sm truncate">
+                          {student.name}
+                        </p>
+                        {student.rollNumber && student.rollNumber !== "-" && (
+                          <span className="text-[11px] px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-900/40 text-blue-800 dark:text-blue-300 font-mono font-medium">
+                            {student.rollNumber}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-gray-500 dark:text-gray-400 truncate mt-0.5">
                         {student.email}
                       </p>
                     </div>

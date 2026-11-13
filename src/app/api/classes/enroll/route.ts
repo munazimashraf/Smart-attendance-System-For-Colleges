@@ -4,38 +4,82 @@ import { auth } from "@/lib/auth";
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await auth() as { user?: { role?: string } } | null;
-    if (session?.user?.role !== "ADMIN") {
-      return NextResponse.json({ error: "Only administrators can enroll students" }, { status: 403 });
+    const session = await auth() as { user?: { role?: string; id?: string } } | null;
+    const role = session?.user?.role;
+    if (role !== "ADMIN" && role !== "HOD") {
+      return NextResponse.json({ error: "Only administrators and HODs can enroll students" }, { status: 403 });
     }
-    const { studentId, classId } = await request.json();
 
-    if (!studentId || !classId) {
+    const { studentId, classId, classIds, courseName, semester } = await request.json();
+
+    if (!studentId) {
       return NextResponse.json(
-        { error: "studentId and classId are required" },
+        { error: "studentId is required" },
         { status: 400 }
       );
     }
 
-    const enrollment = await prisma.studentClass.upsert({
-      where: {
-        studentId_classId: {
-          studentId,
-          classId,
-        },
-      },
-      update: {},
-      create: {
-        studentId,
-        classId,
-      },
-    });
+    let targetClassIds: string[] = [];
 
-    return NextResponse.json(enrollment, { status: 201 });
-  } catch (error) {
+    if (Array.isArray(classIds) && classIds.length > 0) {
+      targetClassIds = classIds;
+    } else if (classId) {
+      targetClassIds = [classId];
+    } else if (courseName) {
+      const where: any = { name: courseName };
+      if (semester) {
+        where.semester = Number(semester);
+      }
+      const classes = await prisma.class.findMany({
+        where,
+        select: { id: true },
+      });
+      targetClassIds = classes.map((c) => c.id);
+
+      // If no semester-specific classes found, try matching just the course name
+      if (targetClassIds.length === 0 && semester) {
+        const anySemesterClasses = await prisma.class.findMany({
+          where: { name: courseName },
+          select: { id: true },
+        });
+        targetClassIds = anySemesterClasses.map((c) => c.id);
+      }
+    }
+
+    if (targetClassIds.length === 0) {
+      return NextResponse.json(
+        { error: "No matching classes found to enroll student" },
+        { status: 404 }
+      );
+    }
+
+    const results = await Promise.all(
+      targetClassIds.map((cId) =>
+        prisma.studentClass.upsert({
+          where: {
+            studentId_classId: {
+              studentId,
+              classId: cId,
+            },
+          },
+          update: {},
+          create: {
+            studentId,
+            classId: cId,
+          },
+        })
+      )
+    );
+
+    return NextResponse.json({
+      success: true,
+      enrolledCount: results.length,
+      classIds: targetClassIds,
+    }, { status: 201 });
+  } catch (error: any) {
     console.error("Enroll student error:", error);
     return NextResponse.json(
-      { error: "Internal server error" },
+      { error: error?.message || "Internal server error" },
       { status: 500 }
     );
   }

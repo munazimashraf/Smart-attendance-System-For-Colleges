@@ -6,8 +6,8 @@ import { auth } from "@/lib/auth";
 export async function POST(request: NextRequest) {
   try {
     const session = await auth() as { user?: { role?: string } } | null;
-    if (session?.user?.role !== "ADMIN") {
-      return NextResponse.json({ error: "Only administrators can add users" }, { status: 403 });
+    if (session?.user?.role !== "ADMIN" && session?.user?.role !== "HOD") {
+      return NextResponse.json({ error: "Only administrators and HODs can add users" }, { status: 403 });
     }
 
     const { email, password, firstName, lastName, role, department, subject, semester, registrationNumber } =

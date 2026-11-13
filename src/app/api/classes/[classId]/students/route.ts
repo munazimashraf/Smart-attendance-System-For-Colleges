@@ -17,6 +17,7 @@ export async function GET(
             firstName: true,
             lastName: true,
             avatar: true,
+            registrationNumber: true,
           },
         },
       },
@@ -28,6 +29,7 @@ export async function GET(
         email: sc.student.email,
         name: `${sc.student.firstName} ${sc.student.lastName}`,
         avatar: sc.student.avatar,
+        rollNumber: sc.student.registrationNumber || "-",
       }))
     );
   } catch (error) {
