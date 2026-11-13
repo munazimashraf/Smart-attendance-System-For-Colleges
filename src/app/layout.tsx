@@ -6,9 +6,9 @@ import { RootProviders } from "@/components/providers/root-providers";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Smart Attendance & Leave Management System",
+  title: "IUST CS - Attendance Management System",
   description:
-    "QR code attendance and leave management system for educational institutions",
+    "Islamic University of Science & Technology - Computer Science Department Attendance System",
   viewport: "width=device-width, initial-scale=1",
 };
 

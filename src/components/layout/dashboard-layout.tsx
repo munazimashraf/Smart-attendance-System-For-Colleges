@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useSession, signOut } from "next-auth/react";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
@@ -110,11 +111,19 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
         {/* Logo */}
         <div className="p-4 md:p-6 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
           <Link href="/dashboard" className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-gradient-to-br from-blue-600 to-purple-600 rounded-lg flex items-center justify-center flex-shrink-0">
-              <span className="text-white font-bold">SA</span>
+            <div className="w-10 h-10 bg-white dark:bg-slate-800 rounded-lg p-1 flex items-center justify-center flex-shrink-0 shadow-sm border border-gray-200 dark:border-gray-700">
+              <Image
+                src="/iust-logo.png"
+                alt="IUST Logo"
+                width={36}
+                height={36}
+                className="object-contain max-h-8 max-w-8"
+              />
             </div>
             {sidebarOpen && (
-              <span className="font-bold text-gray-900 dark:text-white whitespace-nowrap">Smart Attendance</span>
+              <span className="font-bold text-lg text-gray-900 dark:text-white whitespace-nowrap">
+                IUST CS
+              </span>
             )}
           </Link>
           <button 

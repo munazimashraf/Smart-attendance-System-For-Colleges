@@ -57,7 +57,7 @@ export default function StudentDashboard() {
         animate={{ opacity: 1, y: 0 }}
         className="bg-gradient-to-r from-blue-600 to-purple-600 rounded-xl p-5 sm:p-6 text-white"
       >
-        <h2 className="text-xl sm:text-2xl font-bold mb-2">Welcome to Smart Attendance</h2>
+        <h2 className="text-xl sm:text-2xl font-bold mb-2">Welcome to IUST CS Attendance</h2>
         <p className="text-blue-100 text-sm sm:text-base mb-4">
           Stay on top of your attendance to meet the 75% requirement.
         </p>
