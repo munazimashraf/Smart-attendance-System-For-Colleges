@@ -6,7 +6,7 @@ import Link from "next/link";
 import { BookOpen, Clock, AlertCircle, FileText, Calendar, MapPin } from "lucide-react";
 import axios from "axios";
 import { UpcomingClassBanner } from "@/components/upcoming-class-banner";
-import { OFFICIAL_TIMETABLE } from "@/app/api/timetable/route";
+import { OFFICIAL_TIMETABLE } from "@/lib/timetable-data";
 
 interface StudentClassSummary {
   id: string;

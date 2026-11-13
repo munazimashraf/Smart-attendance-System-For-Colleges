@@ -3,95 +3,11 @@ import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { timeOnly } from "@/lib/timetable";
 import bcrypt from "bcrypt";
+import { OFFICIAL_TIMETABLE } from "@/lib/timetable-data";
 
 export const dynamic = "force-dynamic";
 
-// Predefined official departmental schedule data from the uploaded timetable
-export const OFFICIAL_TIMETABLE = {
-  periods: [
-    { period: 1, name: "Period 1", time: "9:40 AM - 10:30 AM", startTime: "09:40", endTime: "10:30" },
-    { period: 2, name: "Period 2", time: "10:30 AM - 11:20 AM", startTime: "10:30", endTime: "11:20" },
-    { period: 3, name: "Period 3", time: "11:20 AM - 12:10 PM", startTime: "11:20", endTime: "12:10" },
-    { period: 4, name: "Period 4", time: "12:10 PM - 1:00 PM", startTime: "12:10", endTime: "13:00" },
-    { period: "LUNCH", name: "Lunch Break", time: "1:00 PM - 1:55 PM", startTime: "13:00", endTime: "13:55", isLunch: true },
-    { period: 5, name: "Period 5", time: "1:55 PM - 2:45 PM", startTime: "13:55", endTime: "14:45" },
-    { period: "6-7", name: "Period 6 & 7 (LAB)", time: "2:45 PM - 4:25 PM", startTime: "14:45", endTime: "16:25", isLab: true },
-  ],
-  days: [
-    {
-      day: "Mon",
-      dayName: "Monday",
-      dayOfWeek: 1,
-      slots: [
-        { period: 1, subject: "Computer Organisation and Architecture", teacher: "Dr Shafia", room: "R-24 AB-1" },
-        { period: 2, subject: "Programming Concepts in C/C++", teacher: "Dr Shabana N. Rasool", room: "R-24 AB-1" },
-        { period: 3, subject: "Discrete Mathematics", teacher: "Dr. Umar Mir", room: "R-24 AB-1" },
-        { period: 4, subject: "Information and Communications Technology", teacher: "Dr Mujtaba A Qureshi", room: "R-24 AB-1" },
-        { period: "LUNCH", subject: "LUNCH", isLunch: true },
-        { period: 5, subject: "Database Management System", teacher: "Dr Yasir Rashid", room: "DoCS Lab1" },
-        { period: "6-7", subject: "Web Technologies (Lab)", teacher: "Dr Farooq Ayoub", room: "DoCS Lab1", isLab: true },
-      ],
-    },
-    {
-      day: "Tue",
-      dayName: "Tuesday",
-      dayOfWeek: 2,
-      slots: [
-        { period: 1, subject: "Database Management System", teacher: "Dr Yasir Rashid", room: "R-24 AB-1" },
-        { period: 2, subject: "Advisory", teacher: "Mentor", room: "R-24 AB-1" },
-        { period: 3, subject: "Web Technologies", teacher: "Dr Farooq Ayoub", room: "R-24 AB-1" },
-        { period: 4, subject: "Information and Communications Technology", teacher: "Dr Mujtaba A Qureshi", room: "DoCS Lab1" },
-        { period: "LUNCH", subject: "LUNCH", isLunch: true },
-        { period: 5, subject: "Digital Electronics", teacher: "Dr Yasir Rashid", room: "DoCS Lab1" },
-        { period: "6-7", subject: "Database Management System (Lab)", teacher: "Dr Yasir Rashid", room: "DoCS Lab1", isLab: true },
-      ],
-    },
-    {
-      day: "Wed",
-      dayName: "Wednesday",
-      dayOfWeek: 3,
-      slots: [
-        { period: 1, subject: "Digital Electronics", teacher: "Dr Yasir Rashid", room: "R-24 AB-1" },
-        { period: 2, subject: "Discrete Mathematics", teacher: "Dr. Umar Mir", room: "R-24 AB-1" },
-        { period: 3, subject: "Database Management System", teacher: "Dr Yasir Rashid", room: "R-24 AB-1" },
-        { period: 4, subject: "Programming Concepts in C/C++", teacher: "Dr Shabana N. Rasool", room: "DoCS Lab1" },
-        { period: "LUNCH", subject: "LUNCH", isLunch: true },
-        { period: 5, subject: "Computer Organisation and Architecture", teacher: "Dr Shafia", room: "DoCS Lab1" },
-        { period: "6-7", subject: "Programming Concepts in C/C++ (Lab)", teacher: "Dr Shabana N. Rasool", room: "DoCS Lab1", isLab: true },
-      ],
-    },
-    {
-      day: "Thu",
-      dayName: "Thursday",
-      dayOfWeek: 4,
-      slots: [
-        { period: 1, subject: "Discrete Mathematics", teacher: "Dr. Umar Mir", room: "R-24 AB-1" },
-        { period: 2, subject: "Web Technologies", teacher: "Dr Farooq Ayoub", room: "R-24 AB-1" },
-        { period: 3, subject: "Computer Organisation and Architecture", teacher: "Dr Shafia", room: "R-24 AB-1" },
-        { period: 4, subject: "Advisory", teacher: "Mentor", room: "R-24 AB-1" },
-        { period: "LUNCH", subject: "LUNCH", isLunch: true },
-        { period: 5, subject: "LIBRARY", teacher: "Librarian", room: "Central Library" },
-        { period: "6-7", subject: "Database Management System (Lab)", teacher: "Dr Yasir Rashid", room: "DoCS Lab1", isLab: true },
-      ],
-    },
-    {
-      day: "Fri",
-      dayName: "Friday",
-      dayOfWeek: 5,
-      slots: [
-        { period: 1, subject: "Computer Organisation and Architecture", teacher: "Dr Shafia", room: "R-24 AB-1" },
-        { period: 2, subject: "Digital Electronics", teacher: "Dr Yasir Rashid", room: "R-24 AB-1" },
-        { period: 3, subject: "Programming Concepts in C/C++", teacher: "Dr Shabana N. Rasool", room: "R-24 AB-1" },
-        { period: 4, subject: "Discrete Mathematics", teacher: "Dr. Umar Mir", room: "DoCS Lab1" },
-        { period: "LUNCH", subject: "LUNCH", isLunch: true },
-        { period: 5, subject: "Computer Club", teacher: "Club Coordinator", room: "DoCS Lab1" },
-        { period: "6-7", subject: "Programming Concepts in C/C++ (Lab)", teacher: "Dr Shabana N. Rasool", room: "DoCS Lab1", isLab: true },
-      ],
-    },
-  ],
-};
-
-export async function syncOfficialTimetableToDatabase() {
+async function syncOfficialTimetableToDatabase() {
   const defaultPassword = await bcrypt.hash("Demo@123", 10);
   const department = "Computer Science";
   const courseName = "MCA / MIT";

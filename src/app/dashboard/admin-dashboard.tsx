@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import axios from "axios";
-import { OFFICIAL_TIMETABLE } from "@/app/api/timetable/route";
+import { OFFICIAL_TIMETABLE } from "@/lib/timetable-data";
 
 export default function AdminDashboard() {
   const [stats, setStats] = useState({
