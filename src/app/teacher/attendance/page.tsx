@@ -32,7 +32,9 @@ export default function TeacherAttendancePage() {
   const [loading, setLoading] = useState(true);
   const [markingAttendance, setMarkingAttendance] = useState(false);
   const [sessionToken, setSessionToken] = useState<string | null>(null);
+  const [dynamicQrCode, setDynamicQrCode] = useState<string | null>(null);
   const [qrActive, setQrActive] = useState(false);
+  const [countdownSeconds, setCountdownSeconds] = useState(2);
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split("T")[0]);
   const [savingStudentId, setSavingStudentId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -311,14 +313,52 @@ export default function TeacherAttendancePage() {
       setMarkingAttendance(true);
       const session = await attendanceApi.startSession(currentClass.id);
       setSessionToken(session.token);
+      setDynamicQrCode(session.dynamicCode || session.token);
       setQrActive(true);
-      toast.success("Attendance QR activated");
+      setCountdownSeconds(2);
+      toast.success("Anti-Proxy Dynamic QR Activated (Changes every 2s)");
     } catch (error: any) {
       toast.error(error?.response?.data?.error || "Could not activate attendance");
     } finally {
       setMarkingAttendance(false);
     }
   };
+
+  // Dynamic QR auto-rotation effect: fetch a new signed QR code every 2 seconds
+  useEffect(() => {
+    if (!qrActive || !currentClass) return;
+
+    let active = true;
+
+    const fetchDynamicQrCode = async () => {
+      try {
+        const res = await axios.get(`/api/attendance/session/token?classId=${currentClass.id}`);
+        if (res.data?.code && active) {
+          setDynamicQrCode(res.data.code);
+          setCountdownSeconds(2);
+        }
+      } catch {
+        // Fallback silently if network hiccup
+      }
+    };
+
+    // Immediate initial fetch
+    fetchDynamicQrCode();
+
+    // Rotate every 2000ms (2 seconds)
+    const rotateInterval = window.setInterval(fetchDynamicQrCode, 2000);
+
+    // Visual 1-second countdown ticker for the teacher UI
+    const tickerInterval = window.setInterval(() => {
+      setCountdownSeconds((prev) => (prev <= 1 ? 2 : prev - 1));
+    }, 1000);
+
+    return () => {
+      active = false;
+      window.clearInterval(rotateInterval);
+      window.clearInterval(tickerInterval);
+    };
+  }, [qrActive, currentClass]);
 
   useEffect(() => {
     if (!qrActive || !currentClass) return;
@@ -336,6 +376,7 @@ export default function TeacherAttendancePage() {
     try {
       await attendanceApi.stopSession(currentClass.id);
       setSessionToken(null);
+      setDynamicQrCode(null);
       setQrActive(false);
       toast.success("Attendance QR deactivated");
     } catch (error: any) {
@@ -504,19 +545,36 @@ export default function TeacherAttendancePage() {
 
                 {sessionToken ? (
                   <div className="flex flex-col items-center gap-4 w-full">
-                    <div className="bg-white p-4 rounded-2xl shadow-inner border border-gray-200">
+                    <div className="bg-white p-4 rounded-2xl shadow-inner border border-gray-200 relative group">
                       <QRCodeSVG
-                        value={`${typeof window !== "undefined" ? window.location.origin : ""}/student/attendance?session=${sessionToken}`}
+                        value={`${typeof window !== "undefined" ? window.location.origin : ""}/student/attendance?session=${dynamicQrCode || sessionToken}`}
                         size={210}
                         level="M"
                       />
                     </div>
+
+                    {/* 2-Second Dynamic Rolling Security Indicator */}
+                    <div className="w-full bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-900/50 rounded-xl p-2.5 flex items-center justify-between text-xs">
+                      <div className="flex items-center gap-2">
+                        <span className="relative flex h-2.5 w-2.5">
+                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                          <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+                        </span>
+                        <span className="font-bold text-gray-800 dark:text-gray-200 text-[11px]">
+                          Anti-Proxy Dynamic QR
+                        </span>
+                      </div>
+                      <span className="font-mono font-bold text-blue-700 dark:text-blue-300 bg-white dark:bg-slate-800 px-2 py-0.5 rounded shadow-xs text-[11px]">
+                        Rotates in {countdownSeconds}s
+                      </span>
+                    </div>
+
                     <div className="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3 text-xs text-gray-500 dark:text-gray-400 space-y-1 w-full text-left">
                       <p className="font-medium text-gray-700 dark:text-gray-300">
-                        📱 Students scan this QR code with their mobile device.
+                        📱 Students must scan this live on-screen QR with their camera.
                       </p>
-                      <p>
-                        Registered students or non-registered students enter their <strong>Roll Number</strong> to be marked present.
+                      <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
+                        🛡️ Changes every 2s — forwarded photos or screenshots cannot be used.
                       </p>
                     </div>
 
@@ -526,7 +584,7 @@ export default function TeacherAttendancePage() {
                         disabled={markingAttendance}
                         className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition"
                       >
-                        Refresh QR
+                        Force Refresh
                       </button>
                       <button
                         onClick={deactivateAttendance}

@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
+import { generateDynamicQrPayload, QR_INTERVAL_MS } from "@/lib/dynamic-qr";
 
 export async function POST(request: NextRequest) {
   try {
@@ -41,8 +42,12 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    const dynamicCode = generateDynamicQrPayload(attendanceSession.token);
+
     return NextResponse.json({
       token: attendanceSession.token,
+      dynamicCode,
+      intervalMs: QR_INTERVAL_MS,
       expiresAt: attendanceSession.expiresAt,
     }, { status: 201 });
   } catch (error) {

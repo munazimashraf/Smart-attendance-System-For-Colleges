@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { verifyDynamicQrPayload } from "@/lib/dynamic-qr";
 
 export async function POST(request: NextRequest) {
   try {
@@ -15,9 +16,20 @@ export async function POST(request: NextRequest) {
 
     const cleanRollNo = rollNumber.trim();
 
-    // 1. Verify active QR session
+    // 1. Verify dynamic rolling QR token (rotates every 2 seconds to prevent proxy / photo sharing)
+    const verification = verifyDynamicQrPayload(token);
+    if (!verification.valid || !verification.masterToken) {
+      return NextResponse.json(
+        { error: verification.error || "This QR code has expired. Please scan the live QR code directly from the teacher's screen." },
+        { status: 400 }
+      );
+    }
+
+    const masterToken = verification.masterToken;
+
+    // 2. Verify active QR session in database
     const attendanceSession = await prisma.attendanceSession.findUnique({
-      where: { token: token.trim() },
+      where: { token: masterToken },
       include: {
         class: true,
       },
@@ -25,7 +37,7 @@ export async function POST(request: NextRequest) {
 
     if (!attendanceSession || !attendanceSession.active || attendanceSession.expiresAt <= new Date()) {
       return NextResponse.json({
-        error: "This attendance QR code has expired or is inactive. Please ask your teacher to refresh it.",
+        error: "This attendance session has ended or is inactive. Please ask your teacher to refresh it.",
       }, { status: 400 });
     }
 
