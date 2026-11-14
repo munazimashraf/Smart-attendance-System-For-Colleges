@@ -47,7 +47,12 @@ export function middleware(request: NextRequest) {
   }
 
   // 2. Block path traversal and SQLi / XSS probes in query parameters & URL paths
-  const fullTarget = decodeURIComponent(`${pathname}${search}`);
+  let fullTarget = `${pathname}${search}`;
+  try {
+    fullTarget = decodeURIComponent(fullTarget);
+  } catch {
+    // Keep unencoded fallback if URI is malformed
+  }
   for (const pattern of MALICIOUS_PATTERNS) {
     if (pattern.test(fullTarget)) {
       console.warn(`[WAF Block] Attack pattern "${pattern}" detected in request from IP ${clientIp}: ${pathname}`);

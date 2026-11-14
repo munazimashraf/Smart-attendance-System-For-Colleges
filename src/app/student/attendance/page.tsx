@@ -1,26 +1,43 @@
 "use client";
 
 import { Suspense, useState, useEffect } from "react";
-import DashboardLayout from "@/components/layout/dashboard-layout";
+import Image from "next/image";
+import Link from "next/link";
 import { motion } from "framer-motion";
 import { AlertCircle, QrCode } from "lucide-react";
 import { attendanceApi } from "@/lib/api";
 import { useSession } from "next-auth/react";
 import { useSearchParams } from "next/navigation";
 import { QrAttendanceScanner } from "@/components/qr-attendance-scanner";
+import DashboardLayout from "@/components/layout/dashboard-layout";
 
-function StudentAttendanceContent() {
-  const { data: session, status } = useSession();
+function AttendanceCheckInContent() {
+  const { data: session } = useSession();
   const searchParams = useSearchParams();
-  const attendanceSessionToken = searchParams.get("session");
+
+  // Read session token from search params or window URL immediately
+  const [sessionToken, setSessionToken] = useState<string | null>(() => {
+    return searchParams.get("session") || null;
+  });
+
   const [stats, setStats] = useState<any>(null);
   const [loadingStats, setLoadingStats] = useState(false);
 
   useEffect(() => {
-    if (session?.user && status === "authenticated") {
+    if (typeof window !== "undefined") {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const token = params.get("session");
+        if (token) setSessionToken(token);
+      } catch {}
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (session?.user && !sessionToken) {
       fetchAttendanceStats();
     }
-  }, [session, status]);
+  }, [session, sessionToken]);
 
   const fetchAttendanceStats = async () => {
     try {
@@ -30,7 +47,7 @@ function StudentAttendanceContent() {
       const response = await attendanceApi.getStats(studentId);
       setStats(response);
     } catch {
-      // Non-blocking: stats failure should never prevent attendance scanning
+      // Non-blocking
     } finally {
       setLoadingStats(false);
     }
@@ -39,10 +56,66 @@ function StudentAttendanceContent() {
   const attendancePercentage = Number(stats?.percentage || 0);
   const isLowAttendance = stats && attendancePercentage < 75;
 
+  // When a classroom QR code was scanned (direct link with session token in URL)
+  // or user is not logged in: render a clean, ultra-reliable standalone check-in screen
+  if (sessionToken || !session?.user) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col justify-between p-4 sm:p-6 font-sans">
+        {/* Top Header */}
+        <header className="max-w-md w-full mx-auto flex items-center justify-between pb-4 border-b border-gray-200/80 dark:border-gray-800">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-white dark:bg-slate-800 p-1 flex items-center justify-center shadow-xs border border-gray-200 dark:border-gray-700">
+              <Image
+                src="/iust-logo.png"
+                alt="IUST Logo"
+                width={32}
+                height={32}
+                className="object-contain"
+              />
+            </div>
+            <div>
+              <span className="font-extrabold text-sm sm:text-base text-gray-900 dark:text-white block leading-tight">
+                IUST CS
+              </span>
+              <span className="text-[10px] text-gray-500 uppercase tracking-wider block">
+                Classroom Attendance
+              </span>
+            </div>
+          </div>
+
+          <Link
+            href="/login"
+            className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+          >
+            {session?.user ? "Go to Dashboard" : "Sign In"}
+          </Link>
+        </header>
+
+        {/* Main Check-In Form Card */}
+        <main className="max-w-md w-full mx-auto my-auto py-6">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.98 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="space-y-4"
+          >
+            <QrAttendanceScanner sessionToken={sessionToken || undefined} />
+          </motion.div>
+        </main>
+
+        {/* Footer */}
+        <footer className="max-w-md w-full mx-auto text-center pt-4 border-t border-gray-100 dark:border-gray-900">
+          <p className="text-[10px] tracking-wider uppercase font-semibold text-gray-400 dark:text-gray-500">
+            Developed By <span className="text-gray-600 dark:text-gray-300 font-bold">MUNAZIM ASHRAF BHAT</span>
+          </p>
+        </footer>
+      </div>
+    );
+  }
+
+  // When logged in as student inside the dashboard portal
   return (
     <DashboardLayout>
       <div className="space-y-6 max-w-4xl mx-auto pb-10">
-        {/* Attendance Scanner / Check-In Section */}
         <motion.div
           initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
@@ -54,20 +127,18 @@ function StudentAttendanceContent() {
             </div>
             <div>
               <h2 className="text-lg sm:text-xl font-bold text-gray-900 dark:text-white">
-                Classroom Attendance Check-In
+                Scan Classroom QR
               </h2>
               <p className="text-xs text-gray-500 dark:text-gray-400">
-                {attendanceSessionToken
-                  ? "QR code verified! Enter your Roll Number below to mark your attendance."
-                  : "Scan the teacher's classroom QR code or enter your roll number."}
+                Scan the active QR code displayed by your teacher to record attendance.
               </p>
             </div>
           </div>
 
-          <QrAttendanceScanner sessionToken={attendanceSessionToken || undefined} />
+          <QrAttendanceScanner sessionToken={sessionToken || undefined} />
         </motion.div>
 
-        {/* Low Attendance Alert (if logged in and stats available) */}
+        {/* Low Attendance Alert */}
         {isLowAttendance && (
           <motion.div
             initial={{ opacity: 0, y: -10 }}
@@ -80,13 +151,13 @@ function StudentAttendanceContent() {
                 ⚠️ Low Attendance Alert
               </p>
               <p className="text-red-700 dark:text-red-400 mt-0.5">
-                Your current attendance is {attendancePercentage.toFixed(1)}%, which is below the minimum mandatory 75%. Please ensure you attend remaining classes regularly.
+                Your current attendance is {attendancePercentage.toFixed(1)}%, which is below the minimum mandatory 75%.
               </p>
             </div>
           </motion.div>
         )}
 
-        {/* Attendance Stats Cards (for logged-in student) */}
+        {/* Stats Cards */}
         {session?.user && (
           <div className="space-y-4">
             <h3 className="text-sm font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
@@ -115,7 +186,6 @@ function StudentAttendanceContent() {
                   <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-1">
                     {stats?.totalClasses || 0}
                   </p>
-                  <span className="text-[10px] text-gray-400">Conducted</span>
                 </div>
 
                 <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-4">
@@ -123,7 +193,6 @@ function StudentAttendanceContent() {
                   <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
                     {stats?.presentDays || 0}
                   </p>
-                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400">Attended</span>
                 </div>
 
                 <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-4">
@@ -131,7 +200,6 @@ function StudentAttendanceContent() {
                   <p className="text-2xl font-black text-red-600 dark:text-red-400 mt-1">
                     {stats?.absentDays || 0}
                   </p>
-                  <span className="text-[10px] text-red-500">Missed</span>
                 </div>
               </div>
             )}
@@ -154,7 +222,7 @@ export default function StudentAttendancePage() {
         </div>
       }
     >
-      <StudentAttendanceContent />
+      <AttendanceCheckInContent />
     </Suspense>
   );
 }
