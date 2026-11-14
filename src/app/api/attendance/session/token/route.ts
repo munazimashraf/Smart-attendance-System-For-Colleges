@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * GET /api/attendance/session/token?classId=...
- * Returns a time-signed rolling QR payload that rotates every 2 seconds.
+ * Returns a time-signed rolling QR payload that rotates every 5 seconds.
  * Also checks if the max student limit has been reached.
  */
 export async function GET(request: NextRequest) {

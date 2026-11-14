@@ -16,7 +16,7 @@ export async function POST(request: NextRequest) {
 
     const cleanRollNo = rollNumber.trim();
 
-    // 1. Verify dynamic rolling QR token (rotates every 2 seconds to prevent proxy / photo sharing)
+    // 1. Verify dynamic rolling QR token (rotates every 5 seconds to prevent proxy / photo sharing)
     const verification = verifyDynamicQrPayload(token);
     if (!verification.valid || !verification.masterToken) {
       return NextResponse.json(

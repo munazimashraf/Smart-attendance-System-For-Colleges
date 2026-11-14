@@ -23,9 +23,20 @@ import toast from "react-hot-toast";
 import { QRCodeSVG } from "qrcode.react";
 import axios from "axios";
 import { useSession } from "next-auth/react";
+import { useRouter } from "next/navigation";
 
 export default function TeacherAttendancePage() {
-  const { data: session } = useSession();
+  const router = useRouter();
+  const { data: session, status } = useSession();
+  const userRole = (session?.user as any)?.role;
+
+  // Security guard: If a student lands on this teacher attendance page, redirect them immediately
+  useEffect(() => {
+    if (status === "authenticated" && userRole === "STUDENT") {
+      router.replace("/student/attendance");
+    }
+  }, [status, userRole, router]);
+
   const [availableClasses, setAvailableClasses] = useState<any[]>([]);
   const [currentClass, setCurrentClass] = useState<any>(null);
   const [attendanceList, setAttendanceList] = useState<any[]>([]);
@@ -34,7 +45,7 @@ export default function TeacherAttendancePage() {
   const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [dynamicQrCode, setDynamicQrCode] = useState<string | null>(null);
   const [qrActive, setQrActive] = useState(false);
-  const [countdownSeconds, setCountdownSeconds] = useState(2);
+  const [countdownSeconds, setCountdownSeconds] = useState(5);
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split("T")[0]);
   const [savingStudentId, setSavingStudentId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -324,11 +335,11 @@ export default function TeacherAttendancePage() {
       setDynamicQrCode(session.dynamicCode || session.token);
       setMaxStudentsLimit(limitVal || null);
       setQrActive(true);
-      setCountdownSeconds(2);
+      setCountdownSeconds(5);
       if (limitVal && limitVal > 0) {
         toast.success(`Dynamic QR activated with limit: ${limitVal} students`);
       } else {
-        toast.success("Anti-Proxy Dynamic QR Activated (Changes every 2s)");
+        toast.success("Anti-Proxy Dynamic QR Activated (Changes every 5s)");
       }
     } catch (error: any) {
       toast.error(error?.response?.data?.error || "Could not activate attendance");
@@ -343,7 +354,7 @@ export default function TeacherAttendancePage() {
     setShowLimitModal(true);
   };
 
-  // Dynamic QR auto-rotation effect: fetch a new signed QR code every 2 seconds
+  // Dynamic QR auto-rotation effect: fetch a new signed QR code every 5 seconds
   useEffect(() => {
     if (!qrActive || !currentClass) return;
 
@@ -365,7 +376,7 @@ export default function TeacherAttendancePage() {
 
         if (res.data?.code) {
           setDynamicQrCode(res.data.code);
-          setCountdownSeconds(2);
+          setCountdownSeconds(5);
           if (res.data.maxStudents) {
             setMaxStudentsLimit(res.data.maxStudents);
           }
@@ -378,12 +389,12 @@ export default function TeacherAttendancePage() {
     // Immediate initial fetch
     fetchDynamicQrCode();
 
-    // Rotate every 2000ms (2 seconds)
-    const rotateInterval = window.setInterval(fetchDynamicQrCode, 2000);
+    // Rotate every 5000ms (5 seconds)
+    const rotateInterval = window.setInterval(fetchDynamicQrCode, 5000);
 
     // Visual 1-second countdown ticker for the teacher UI
     const tickerInterval = window.setInterval(() => {
-      setCountdownSeconds((prev) => (prev <= 1 ? 2 : prev - 1));
+      setCountdownSeconds((prev) => (prev <= 1 ? 5 : prev - 1));
     }, 1000);
 
     return () => {
@@ -419,6 +430,20 @@ export default function TeacherAttendancePage() {
 
   const presentCount = attendanceList.filter((s) => s.marked).length;
 
+  // Block students completely from viewing teacher attendance or creating classes
+  if (userRole === "STUDENT") {
+    return (
+      <DashboardLayout>
+        <div className="flex flex-col items-center justify-center min-h-[50vh] text-center p-6">
+          <div className="w-10 h-10 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mb-4" />
+          <p className="text-sm text-gray-600 dark:text-gray-300 font-medium">Redirecting to Student Attendance...</p>
+        </div>
+      </DashboardLayout>
+    );
+  }
+
+  const canCreateQuickClass = userRole === "TEACHER" || userRole === "ADMIN" || userRole === "HOD";
+
   return (
     <DashboardLayout>
       <div className="space-y-6 max-w-7xl mx-auto">
@@ -434,13 +459,15 @@ export default function TeacherAttendancePage() {
           </div>
 
           <div className="flex items-center gap-3">
-            <button
-              onClick={() => setIsQuickModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl shadow-sm text-sm font-semibold transition"
-            >
-              <PlusCircle className="w-4 h-4" />
-              Create Quick Class
-            </button>
+            {canCreateQuickClass && (
+              <button
+                onClick={() => setIsQuickModalOpen(true)}
+                className="inline-flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl shadow-sm text-sm font-semibold transition"
+              >
+                <PlusCircle className="w-4 h-4" />
+                Create Quick Class
+              </button>
+            )}
             {currentClass && (
               <button
                 onClick={() => {
@@ -620,7 +647,7 @@ export default function TeacherAttendancePage() {
                         📱 Students must scan this live on-screen QR with their camera.
                       </p>
                       <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
-                        🛡️ Changes every 2s — forwarded photos or screenshots cannot be used.
+                        🛡️ Changes every 5s — forwarded photos or screenshots cannot be used.
                       </p>
                     </div>
 
