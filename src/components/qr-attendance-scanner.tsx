@@ -15,15 +15,27 @@ import toast from "react-hot-toast";
 import { attendanceApi } from "@/lib/api";
 import axios from "axios";
 
-function getDeviceId() {
-  if (typeof window === "undefined") return "unknown-device";
+function getDeviceId(): string {
+  if (typeof window === "undefined") return "browser-device";
   const key = "attendance_device_id";
-  let deviceId = window.localStorage.getItem(key);
-  if (!deviceId) {
-    deviceId = crypto.randomUUID();
-    window.localStorage.setItem(key, deviceId);
+  try {
+    let deviceId = window.localStorage?.getItem(key);
+    if (!deviceId) {
+      if (typeof window.crypto !== "undefined" && typeof window.crypto.randomUUID === "function") {
+        deviceId = window.crypto.randomUUID();
+      } else {
+        deviceId = "dev-" + Math.random().toString(36).substring(2, 12) + "-" + Date.now().toString(36);
+      }
+      try {
+        window.localStorage?.setItem(key, deviceId);
+      } catch {
+        // ignore private browsing localStorage restriction
+      }
+    }
+    return deviceId;
+  } catch {
+    return "dev-" + Math.random().toString(36).substring(2, 12);
   }
-  return deviceId;
 }
 
 interface AttendanceResult {

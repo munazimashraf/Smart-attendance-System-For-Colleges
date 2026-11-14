@@ -593,7 +593,7 @@ export default function TeacherAttendancePage() {
 
                     <div className="bg-white p-4 rounded-2xl shadow-inner border border-gray-200 relative group">
                       <QRCodeSVG
-                        value={`${typeof window !== "undefined" ? window.location.origin : ""}/student/attendance?session=${dynamicQrCode || sessionToken}`}
+                        value={`${typeof window !== "undefined" ? window.location.origin : ""}/student/attendance?session=${encodeURIComponent(dynamicQrCode || sessionToken || "")}`}
                         size={210}
                         level="M"
                       />

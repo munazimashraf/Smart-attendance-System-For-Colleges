@@ -3,217 +3,139 @@
 import { Suspense, useState, useEffect } from "react";
 import DashboardLayout from "@/components/layout/dashboard-layout";
 import { motion } from "framer-motion";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, QrCode } from "lucide-react";
 import { attendanceApi } from "@/lib/api";
-import toast from "react-hot-toast";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
-
 import { useSession } from "next-auth/react";
 import { useSearchParams } from "next/navigation";
 import { QrAttendanceScanner } from "@/components/qr-attendance-scanner";
 
 function StudentAttendanceContent() {
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
   const searchParams = useSearchParams();
   const attendanceSessionToken = searchParams.get("session");
   const [stats, setStats] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const [loadingStats, setLoadingStats] = useState(false);
 
   useEffect(() => {
-    if (session?.user) {
+    if (session?.user && status === "authenticated") {
       fetchAttendanceStats();
     }
-  }, [session]);
+  }, [session, status]);
 
   const fetchAttendanceStats = async () => {
     try {
-      setLoading(true);
+      setLoadingStats(true);
       const studentId = (session?.user as any)?.id;
       if (!studentId) return;
       const response = await attendanceApi.getStats(studentId);
       setStats(response);
-    } catch (error) {
-      console.error("Failed to fetch stats:", error);
-      toast.error("Failed to load attendance data");
+    } catch {
+      // Non-blocking: stats failure should never prevent attendance scanning
     } finally {
-      setLoading(false);
+      setLoadingStats(false);
     }
   };
 
-  const attendancePercentage = stats?.percentage || 0;
-  const isLowAttendance = attendancePercentage < 75;
-
-  const chartData = [
-    { name: "Present", value: stats?.presentDays || 0, fill: "#10b981" },
-    { name: "Absent", value: stats?.absentDays || 0, fill: "#ef4444" },
-    { name: "Late", value: stats?.lateDays || 0, fill: "#f59e0b" },
-  ];
+  const attendancePercentage = Number(stats?.percentage || 0);
+  const isLowAttendance = stats && attendancePercentage < 75;
 
   return (
     <DashboardLayout>
-      <div className="space-y-6">
+      <div className="space-y-6 max-w-4xl mx-auto pb-10">
+        {/* Attendance Scanner / Check-In Section */}
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
-          className="bg-white dark:bg-slate-900 rounded-lg shadow-sm p-6"
+          className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-800 p-5 sm:p-7"
         >
-          <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-2">
-            Scan Classroom QR
-          </h2>
-          <p className="text-gray-600 dark:text-gray-400 mb-4">
-            Log in as a student and scan the QR code displayed by your teacher to mark yourself present.
-          </p>
+          <div className="flex items-center gap-3 mb-4">
+            <div className="w-10 h-10 rounded-xl bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+              <QrCode className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-lg sm:text-xl font-bold text-gray-900 dark:text-white">
+                Classroom Attendance Check-In
+              </h2>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                {attendanceSessionToken
+                  ? "QR code verified! Enter your Roll Number below to mark your attendance."
+                  : "Scan the teacher's classroom QR code or enter your roll number."}
+              </p>
+            </div>
+          </div>
+
           <QrAttendanceScanner sessionToken={attendanceSessionToken || undefined} />
         </motion.div>
 
-        {/* Alert for Low Attendance */}
+        {/* Low Attendance Alert (if logged in and stats available) */}
         {isLowAttendance && (
           <motion.div
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
-            className="bg-red-100 dark:bg-red-900/30 border border-red-400 dark:border-red-800 rounded-lg p-4 flex items-start gap-3"
+            className="bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-800 rounded-2xl p-4 flex items-start gap-3 text-xs"
           >
-            <AlertCircle className="w-5 h-5 text-red-600 dark:text-red-400 flex-shrink-0 mt-0.5" />
+            <AlertCircle className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
             <div>
-              <p className="font-semibold text-red-800 dark:text-red-400">
+              <p className="font-bold text-red-800 dark:text-red-300">
                 ⚠️ Low Attendance Alert
               </p>
-              <p className="text-sm text-red-700 dark:text-red-300 mt-1">
-                Your attendance ({attendancePercentage}%) is below the required 75%. Contact your teacher or request a leave if needed.
+              <p className="text-red-700 dark:text-red-400 mt-0.5">
+                Your current attendance is {attendancePercentage.toFixed(1)}%, which is below the minimum mandatory 75%. Please ensure you attend remaining classes regularly.
               </p>
             </div>
           </motion.div>
         )}
 
-        {loading ? (
-          <div className="text-center py-12">Loading attendance data...</div>
-        ) : (
-          <>
-            {/* Stats Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="bg-white dark:bg-slate-900 rounded-lg shadow-sm p-6"
-              >
-                <p className="text-gray-600 dark:text-gray-400 text-sm">
-                  Attendance %
-                </p>
-                <p className={`text-3xl font-bold mt-2 ${
-                  attendancePercentage >= 75
-                    ? "text-green-600"
-                    : "text-red-600"
-                }`}>
-                  {attendancePercentage.toFixed(1)}%
-                </p>
-              </motion.div>
+        {/* Attendance Stats Cards (for logged-in student) */}
+        {session?.user && (
+          <div className="space-y-4">
+            <h3 className="text-sm font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+              My Attendance Summary
+            </h3>
 
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.1 }}
-                className="bg-white dark:bg-slate-900 rounded-lg shadow-sm p-6"
-              >
-                <p className="text-gray-600 dark:text-gray-400 text-sm">
-                  Total Classes
-                </p>
-                <p className="text-3xl font-bold text-blue-600 mt-2">
-                  {stats?.totalClasses || 0}
-                </p>
-              </motion.div>
+            {loadingStats ? (
+              <div className="text-center py-6 text-xs text-gray-400">Loading attendance stats...</div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-4">
+                  <span className="text-xs text-gray-500 block">Overall %</span>
+                  <p className={`text-2xl font-black mt-1 ${attendancePercentage >= 75 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>
+                    {attendancePercentage.toFixed(1)}%
+                  </p>
+                  <div className="w-full bg-gray-100 dark:bg-slate-800 h-1.5 rounded-full mt-2 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${attendancePercentage >= 75 ? "bg-emerald-500" : "bg-red-500"}`}
+                      style={{ width: `${Math.min(100, attendancePercentage)}%` }}
+                    />
+                  </div>
+                </div>
 
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2 }}
-                className="bg-white dark:bg-slate-900 rounded-lg shadow-sm p-6"
-              >
-                <p className="text-gray-600 dark:text-gray-400 text-sm">
-                  Days Present
-                </p>
-                <p className="text-3xl font-bold text-green-600 mt-2">
-                  {stats?.presentDays || 0}
-                </p>
-              </motion.div>
+                <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-4">
+                  <span className="text-xs text-gray-500 block">Total Lectures</span>
+                  <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-1">
+                    {stats?.totalClasses || 0}
+                  </p>
+                  <span className="text-[10px] text-gray-400">Conducted</span>
+                </div>
 
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.3 }}
-                className="bg-white dark:bg-slate-900 rounded-lg shadow-sm p-6"
-              >
-                <p className="text-gray-600 dark:text-gray-400 text-sm">
-                  Days Absent
-                </p>
-                <p className="text-3xl font-bold text-red-600 mt-2">
-                  {stats?.absentDays || 0}
-                </p>
-              </motion.div>
-            </div>
+                <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-4">
+                  <span className="text-xs text-gray-500 block">Days Present</span>
+                  <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
+                    {stats?.presentDays || 0}
+                  </p>
+                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400">Attended</span>
+                </div>
 
-            {/* Charts */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Attendance Distribution */}
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ delay: 0.4 }}
-                className="bg-white dark:bg-slate-900 rounded-lg shadow-sm p-6"
-              >
-                <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-4">
-                  Attendance Distribution
-                </h3>
-                <ResponsiveContainer width="100%" height={300}>
-                  <PieChart>
-                    <Pie
-                      data={chartData}
-                      cx="50%"
-                      cy="50%"
-                      labelLine={false}
-                      label={({ name, value }) => `${name}: ${value}`}
-                      outerRadius={100}
-                      fill="#8884d8"
-                      dataKey="value"
-                    >
-                      {chartData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.fill} />
-                      ))}
-                    </Pie>
-                    <Tooltip />
-                  </PieChart>
-                </ResponsiveContainer>
-              </motion.div>
-
-              {/* Monthly Trend */}
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ delay: 0.5 }}
-                className="bg-white dark:bg-slate-900 rounded-lg shadow-sm p-6"
-              >
-                <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-4">
-                  Monthly Attendance
-                </h3>
-                <ResponsiveContainer width="100%" height={300}>
-                  <BarChart
-                    data={[
-                      { month: "Jan", present: 20, absent: 3 },
-                      { month: "Feb", present: 18, absent: 5 },
-                      { month: "Mar", present: 21, absent: 2 },
-                      { month: "Apr", present: 19, absent: 4 },
-                    ]}
-                  >
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="month" />
-                    <YAxis />
-                    <Tooltip />
-                    <Bar dataKey="present" fill="#10b981" />
-                    <Bar dataKey="absent" fill="#ef4444" />
-                  </BarChart>
-                </ResponsiveContainer>
-              </motion.div>
-            </div>
-          </>
+                <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-4">
+                  <span className="text-xs text-gray-500 block">Days Absent</span>
+                  <p className="text-2xl font-black text-red-600 dark:text-red-400 mt-1">
+                    {stats?.absentDays || 0}
+                  </p>
+                  <span className="text-[10px] text-red-500">Missed</span>
+                </div>
+              </div>
+            )}
+          </div>
         )}
       </div>
     </DashboardLayout>
@@ -222,7 +144,16 @@ function StudentAttendanceContent() {
 
 export default function StudentAttendancePage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 p-4">
+          <div className="text-center space-y-2">
+            <div className="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto" />
+            <p className="text-xs text-gray-500 font-medium">Opening attendance check-in...</p>
+          </div>
+        </div>
+      }
+    >
       <StudentAttendanceContent />
     </Suspense>
   );
