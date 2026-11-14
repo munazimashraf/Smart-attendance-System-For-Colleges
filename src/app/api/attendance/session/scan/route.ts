@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { verifyDynamicQrPayload } from "@/lib/dynamic-qr";
+import { verifyDynamicQrPayload, getSessionLimit } from "@/lib/dynamic-qr";
 
 export async function POST(request: NextRequest) {
   try {
@@ -39,6 +39,33 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         error: "This attendance session has ended or is inactive. Please ask your teacher to refresh it.",
       }, { status: 400 });
+    }
+
+    // 2b. Check attendance limit (if set by teacher)
+    const limit = getSessionLimit(masterToken);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    if (limit !== null && limit > 0) {
+      const currentPresentCount = await prisma.attendance.count({
+        where: {
+          classId: attendanceSession.classId,
+          date: today,
+          status: "PRESENT",
+        },
+      });
+
+      if (currentPresentCount >= limit) {
+        // Auto-deactivate session in database as limit is reached
+        await prisma.attendanceSession.update({
+          where: { id: attendanceSession.id },
+          data: { active: false },
+        });
+
+        return NextResponse.json({
+          error: `Attendance limit reached! The teacher set a limit of ${limit} students for this session.`,
+        }, { status: 400 });
+      }
     }
 
     // 2. Fetch student from database by Roll Number (registrationNumber)
@@ -128,9 +155,6 @@ export async function POST(request: NextRequest) {
     });
 
     // 4. Mark attendance for today (set to local midnight)
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
     const forwardedFor = request.headers.get("x-forwarded-for");
     const ipAddress =
       forwardedFor?.split(",")[0]?.trim() ||

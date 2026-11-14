@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
-import { generateDynamicQrPayload, QR_INTERVAL_MS } from "@/lib/dynamic-qr";
+import { generateDynamicQrPayload, QR_INTERVAL_MS, getSessionLimit } from "@/lib/dynamic-qr";
 
 export const dynamic = "force-dynamic";
 
 /**
  * GET /api/attendance/session/token?classId=...
  * Returns a time-signed rolling QR payload that rotates every 2 seconds.
- * Only authenticated teaching staff (or session creator) can fetch the dynamic code.
+ * Also checks if the max student limit has been reached.
  */
 export async function GET(request: NextRequest) {
   try {
@@ -43,6 +43,35 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ active: false, error: "No active session found" }, { status: 404 });
     }
 
+    // Check student count limit if configured
+    const limit = getSessionLimit(attendanceSession.token);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const presentCount = await prisma.attendance.count({
+      where: {
+        classId,
+        date: today,
+        status: "PRESENT",
+      },
+    });
+
+    if (limit !== null && limit > 0 && presentCount >= limit) {
+      // Auto-deactivate session because limit is reached
+      await prisma.attendanceSession.update({
+        where: { id: attendanceSession.id },
+        data: { active: false },
+      });
+
+      return NextResponse.json({
+        active: false,
+        limitReached: true,
+        maxStudents: limit,
+        presentCount,
+        message: `Limit reached (${presentCount}/${limit} students marked). QR deactivated.`,
+      });
+    }
+
     const now = Date.now();
     const dynamicCode = generateDynamicQrPayload(attendanceSession.token, now);
     const msIntoCurrentWindow = now % QR_INTERVAL_MS;
@@ -53,6 +82,8 @@ export async function GET(request: NextRequest) {
       code: dynamicCode,
       intervalMs: QR_INTERVAL_MS,
       expiresInMs: msUntilNextWindow,
+      maxStudents: limit,
+      presentCount,
       sessionExpiresAt: attendanceSession.expiresAt,
     });
   } catch (error: any) {

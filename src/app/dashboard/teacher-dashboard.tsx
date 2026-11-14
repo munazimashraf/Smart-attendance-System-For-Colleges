@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Clock, Users, BookOpen, ArrowRight, FileText, QrCode, HelpCircle } from "lucide-react";
 import axios from "axios";
 import { UpcomingClassBanner } from "@/components/upcoming-class-banner";
+import { TeacherTimetableCard } from "@/components/teacher-timetable-card";
 import { getTimeMinutes } from "@/lib/timetable";
 
 const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -156,6 +157,9 @@ export default function TeacherDashboard() {
           </div>
         )}
       </motion.div>
+
+      {/* Teacher's Personal Timetable (Below Upcoming Classes) */}
+      <TeacherTimetableCard />
 
       {/* Classes */}
       <motion.div

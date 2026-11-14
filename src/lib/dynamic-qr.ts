@@ -8,6 +8,36 @@ const QR_SECRET =
 export const QR_INTERVAL_MS = 2000; // QR rotates every 2 seconds
 export const QR_GRACE_WINDOWS = 4; // Allow current window + previous 4 windows (up to ~8-10s network grace)
 
+// In-memory registry for session limits: masterToken -> { maxStudents: number, classId: string, createdAt: number }
+const sessionLimitRegistry = new Map<string, { maxStudents: number; classId: string; createdAt: number }>();
+
+export function registerSessionLimit(token: string, maxStudents: number, classId: string) {
+  if (maxStudents > 0) {
+    sessionLimitRegistry.set(token, { maxStudents, classId, createdAt: Date.now() });
+  } else {
+    sessionLimitRegistry.delete(token);
+  }
+
+  // Auto clean up items older than 2 hours
+  if (sessionLimitRegistry.size > 200) {
+    const twoHoursAgo = Date.now() - 2 * 60 * 60 * 1000;
+    for (const [k, v] of sessionLimitRegistry.entries()) {
+      if (v.createdAt < twoHoursAgo) {
+        sessionLimitRegistry.delete(k);
+      }
+    }
+  }
+}
+
+export function getSessionLimit(token: string): number | null {
+  const reg = sessionLimitRegistry.get(token);
+  return reg ? reg.maxStudents : null;
+}
+
+export function removeSessionLimit(token: string) {
+  sessionLimitRegistry.delete(token);
+}
+
 /**
  * Computes an HMAC signature for a session token and time window
  */

@@ -111,8 +111,8 @@ export const classesApi = {
 // ============= ATTENDANCE ENDPOINTS =============
 
 export const attendanceApi = {
-  startSession: async (classId: string) => {
-    const response = await apiClient.post("/attendance/session", { classId });
+  startSession: async (classId: string, maxStudents?: number) => {
+    const response = await apiClient.post("/attendance/session", { classId, maxStudents });
     return response.data;
   },
   stopSession: async (classId: string) => {

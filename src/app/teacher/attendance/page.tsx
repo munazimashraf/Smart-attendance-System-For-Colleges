@@ -55,6 +55,12 @@ export default function TeacherAttendancePage() {
   // Finish & Delete confirmation modal
   const [confirmFinishModal, setConfirmFinishModal] = useState(false);
 
+  // Student limit modal state
+  const [showLimitModal, setShowLimitModal] = useState(false);
+  const [studentLimitInput, setStudentLimitInput] = useState("");
+  const [maxStudentsLimit, setMaxStudentsLimit] = useState<number | null>(null);
+  const [limitReached, setLimitReached] = useState(false);
+
   useEffect(() => {
     fetchCurrentClass();
   }, []);
@@ -307,21 +313,34 @@ export default function TeacherAttendancePage() {
     }
   };
 
-  const activateAttendance = async () => {
+  const startAttendanceWithLimit = async (limitVal?: number) => {
     if (!currentClass) return;
     try {
       setMarkingAttendance(true);
-      const session = await attendanceApi.startSession(currentClass.id);
+      setShowLimitModal(false);
+      setLimitReached(false);
+      const session = await attendanceApi.startSession(currentClass.id, limitVal);
       setSessionToken(session.token);
       setDynamicQrCode(session.dynamicCode || session.token);
+      setMaxStudentsLimit(limitVal || null);
       setQrActive(true);
       setCountdownSeconds(2);
-      toast.success("Anti-Proxy Dynamic QR Activated (Changes every 2s)");
+      if (limitVal && limitVal > 0) {
+        toast.success(`Dynamic QR activated with limit: ${limitVal} students`);
+      } else {
+        toast.success("Anti-Proxy Dynamic QR Activated (Changes every 2s)");
+      }
     } catch (error: any) {
       toast.error(error?.response?.data?.error || "Could not activate attendance");
     } finally {
       setMarkingAttendance(false);
     }
+  };
+
+  const activateAttendance = () => {
+    if (!currentClass) return;
+    setStudentLimitInput("");
+    setShowLimitModal(true);
   };
 
   // Dynamic QR auto-rotation effect: fetch a new signed QR code every 2 seconds
@@ -333,9 +352,23 @@ export default function TeacherAttendancePage() {
     const fetchDynamicQrCode = async () => {
       try {
         const res = await axios.get(`/api/attendance/session/token?classId=${currentClass.id}`);
-        if (res.data?.code && active) {
+        if (!active) return;
+
+        if (res.data?.limitReached) {
+          setLimitReached(true);
+          setQrActive(false);
+          setSessionToken(null);
+          setDynamicQrCode(null);
+          toast.error(res.data?.message || "Student limit reached! QR code deactivated.", { duration: 6000 });
+          return;
+        }
+
+        if (res.data?.code) {
           setDynamicQrCode(res.data.code);
           setCountdownSeconds(2);
+          if (res.data.maxStudents) {
+            setMaxStudentsLimit(res.data.maxStudents);
+          }
         }
       } catch {
         // Fallback silently if network hiccup
@@ -545,6 +578,19 @@ export default function TeacherAttendancePage() {
 
                 {sessionToken ? (
                   <div className="flex flex-col items-center gap-4 w-full">
+                    {/* Student Limit Badge */}
+                    {maxStudentsLimit && maxStudentsLimit > 0 && (
+                      <div className="w-full bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 rounded-xl px-3 py-2 flex items-center justify-between text-xs">
+                        <span className="font-semibold text-purple-800 dark:text-purple-300 flex items-center gap-1.5">
+                          <Users className="w-3.5 h-3.5" />
+                          Attendance Limit
+                        </span>
+                        <span className="font-bold text-purple-700 dark:text-purple-300 bg-purple-100 dark:bg-purple-900/60 px-2 py-0.5 rounded-full">
+                          {presentCount} / {maxStudentsLimit} Students
+                        </span>
+                      </div>
+                    )}
+
                     <div className="bg-white p-4 rounded-2xl shadow-inner border border-gray-200 relative group">
                       <QRCodeSVG
                         value={`${typeof window !== "undefined" ? window.location.origin : ""}/student/attendance?session=${dynamicQrCode || sessionToken}`}
@@ -584,7 +630,7 @@ export default function TeacherAttendancePage() {
                         disabled={markingAttendance}
                         className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition"
                       >
-                        Force Refresh
+                        Change Limit / Reset
                       </button>
                       <button
                         onClick={deactivateAttendance}
@@ -596,12 +642,27 @@ export default function TeacherAttendancePage() {
                   </div>
                 ) : (
                   <div className="py-10 px-4 text-center w-full">
+                    {limitReached ? (
+                      <div className="mb-4 p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-xl text-left">
+                        <div className="flex items-center gap-2 text-red-700 dark:text-red-400 font-bold text-sm">
+                          <AlertTriangle className="w-4 h-4 shrink-0" />
+                          Student Limit Reached!
+                        </div>
+                        <p className="text-xs text-red-600 dark:text-red-300 mt-1">
+                          The target limit ({maxStudentsLimit} students) has been reached. QR attendance is closed to avoid proxy scans.
+                        </p>
+                      </div>
+                    ) : null}
                     <div className="w-16 h-16 rounded-full bg-blue-50 dark:bg-blue-950/40 text-blue-600 mx-auto flex items-center justify-center mb-4">
                       <QrCode className="w-8 h-8" />
                     </div>
-                    <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">QR is Currently Inactive</p>
+                    <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">
+                      {limitReached ? "Attendance Session Ended" : "QR is Currently Inactive"}
+                    </p>
                     <p className="text-xs text-gray-500 mt-1 mb-5">
-                      Click below to generate an active attendance session QR code.
+                      {limitReached
+                        ? "Export your report or click below to start a new attendance session."
+                        : "Click below to generate an active attendance session QR code."}
                     </p>
                     <button
                       onClick={activateAttendance}
@@ -854,6 +915,116 @@ export default function TeacherAttendancePage() {
             </div>
           </div>
         )}
+
+        {/* MODAL: SET ATTENDANCE STUDENT LIMIT */}
+        <AnimatePresence>
+          {showLimitModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl max-w-md w-full p-6 border border-gray-200 dark:border-gray-800 relative"
+              >
+                <button
+                  onClick={() => setShowLimitModal(false)}
+                  className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+
+                <div className="w-12 h-12 rounded-xl bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center mb-4">
+                  <Users className="w-6 h-6" />
+                </div>
+
+                <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-1">
+                  Set Student Attendance Limit
+                </h3>
+                <p className="text-sm text-gray-600 dark:text-gray-400 mb-5">
+                  How many students are you expecting? Once this number of students scan, the QR code will automatically deactivate to avoid proxies.
+                </p>
+
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1.5">
+                      Number of Students
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={500}
+                      placeholder="e.g. 20 (or leave blank for unlimited)"
+                      value={studentLimitInput}
+                      onChange={(e) => setStudentLimitInput(e.target.value)}
+                      className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-xl text-base font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-slate-800 dark:text-white"
+                      autoFocus
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          const parsed = studentLimitInput.trim() ? parseInt(studentLimitInput.trim(), 10) : undefined;
+                          startAttendanceWithLimit(parsed && parsed > 0 ? parsed : undefined);
+                        }
+                      }}
+                    />
+                  </div>
+
+                  {/* Quick preset chips */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs text-gray-500 dark:text-gray-400">Quick set:</span>
+                    {[15, 20, 25, 30, 40, 50].map((num) => (
+                      <button
+                        key={num}
+                        type="button"
+                        onClick={() => setStudentLimitInput(String(num))}
+                        className={`text-xs px-2.5 py-1 rounded-lg border font-medium transition ${
+                          studentLimitInput === String(num)
+                            ? "bg-blue-600 text-white border-blue-600"
+                            : "border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-800"
+                        }`}
+                      >
+                        {num}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setStudentLimitInput("")}
+                      className={`text-xs px-2.5 py-1 rounded-lg border font-medium transition ${
+                        studentLimitInput === ""
+                          ? "bg-gray-800 text-white dark:bg-white dark:text-gray-900 border-transparent"
+                          : "border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-800"
+                      }`}
+                    >
+                      Unlimited
+                    </button>
+                  </div>
+
+                  <div className="flex gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowLimitModal(false)}
+                      className="flex-1 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl text-sm font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-slate-800 transition"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={markingAttendance}
+                      onClick={() => {
+                        const parsed = studentLimitInput.trim() ? parseInt(studentLimitInput.trim(), 10) : undefined;
+                        startAttendanceWithLimit(parsed && parsed > 0 ? parsed : undefined);
+                      }}
+                      className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-bold shadow-md hover:shadow-lg transition flex items-center justify-center gap-2"
+                    >
+                      <QrCode className="w-4 h-4" />
+                      {studentLimitInput.trim() && parseInt(studentLimitInput.trim(), 10) > 0
+                        ? `Start (Limit: ${studentLimitInput.trim()})`
+                        : "Start (Unlimited)"}
+                    </button>
+                  </div>
+                </div>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
 
         {/* MODAL: CREATE QUICK CLASS */}
         <AnimatePresence>

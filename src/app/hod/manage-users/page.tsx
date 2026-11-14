@@ -30,10 +30,12 @@ import {
   UserCheck,
   ArrowRightLeft,
   RefreshCw,
+  Calendar,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import axios from "axios";
 import toast from "react-hot-toast";
+import { TeacherTimetableCard } from "@/components/teacher-timetable-card";
 
 interface EnrolledClass {
   id: string;
@@ -99,6 +101,9 @@ function ManageUsersContent() {
   const [showQrModal, setShowQrModal] = useState(false);
   const [qrSelectedCourse, setQrSelectedCourse] = useState("");
   const [originUrl, setOriginUrl] = useState("");
+
+  // Teacher Timetable Modal State (for HOD / Admin)
+  const [timetableTeacher, setTimetableTeacher] = useState<User | null>(null);
 
   // Edit Modal State
   const [editingUser, setEditingUser] = useState<User | null>(null);
@@ -923,6 +928,16 @@ function ManageUsersContent() {
                                     <span>Transfer Course</span>
                                   </button>
                                 )}
+                                {user.role === "TEACHER" && (
+                                  <button
+                                    onClick={() => setTimetableTeacher(user)}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 rounded-lg text-xs font-bold transition border border-emerald-200/60 dark:border-emerald-800"
+                                    title="View & Upload Timetable for this teacher"
+                                  >
+                                    <Calendar className="w-3.5 h-3.5" />
+                                    <span>Timetable</span>
+                                  </button>
+                                )}
                                 <button
                                   onClick={() => openEditModal(user)}
                                   className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 text-blue-600 dark:text-blue-300 rounded-lg text-xs font-bold transition"
@@ -1617,6 +1632,50 @@ function ManageUsersContent() {
                       </>
                     )}
                   </button>
+                </div>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
+
+        {/* TEACHER TIMETABLE MANAGEMENT MODAL (FOR HOD / ADMIN) */}
+        <AnimatePresence>
+          {timetableTeacher && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm overflow-y-auto">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.96 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.96 }}
+                className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl max-w-4xl w-full my-8 border border-gray-200 dark:border-gray-800 relative overflow-hidden"
+              >
+                <div className="flex items-center justify-between p-5 border-b border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-slate-800/40">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center font-bold">
+                      <Calendar className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-gray-900 dark:text-white text-base">
+                        Teacher Timetable: {timetableTeacher.firstName} {timetableTeacher.lastName}
+                      </h3>
+                      <p className="text-xs text-gray-500">
+                        {timetableTeacher.email} • {timetableTeacher.department}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setTimetableTeacher(null)}
+                    className="w-8 h-8 rounded-full bg-gray-100 dark:bg-slate-800 text-gray-500 hover:text-gray-900 flex items-center justify-center transition"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="p-6">
+                  <TeacherTimetableCard
+                    teacherId={timetableTeacher.id}
+                    teacherName={`${timetableTeacher.firstName} ${timetableTeacher.lastName}`}
+                    isHodOrAdmin={true}
+                  />
                 </div>
               </motion.div>
             </div>

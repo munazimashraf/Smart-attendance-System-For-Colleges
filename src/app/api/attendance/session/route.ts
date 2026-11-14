@@ -2,7 +2,7 @@ import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
-import { generateDynamicQrPayload, QR_INTERVAL_MS } from "@/lib/dynamic-qr";
+import { generateDynamicQrPayload, QR_INTERVAL_MS, registerSessionLimit } from "@/lib/dynamic-qr";
 
 export async function POST(request: NextRequest) {
   try {
@@ -12,7 +12,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Only teaching staff can start attendance" }, { status: 403 });
     }
 
-    const { classId } = await request.json();
+    const { classId, maxStudents } = await request.json();
     if (!classId) {
       return NextResponse.json({ error: "classId is required" }, { status: 400 });
     }
@@ -42,12 +42,19 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    // Save maxStudents limit if specified
+    const limitNum = typeof maxStudents === "number" ? maxStudents : parseInt(maxStudents, 10);
+    if (!isNaN(limitNum) && limitNum > 0) {
+      registerSessionLimit(attendanceSession.token, limitNum, classId);
+    }
+
     const dynamicCode = generateDynamicQrPayload(attendanceSession.token);
 
     return NextResponse.json({
       token: attendanceSession.token,
       dynamicCode,
       intervalMs: QR_INTERVAL_MS,
+      maxStudents: limitNum > 0 ? limitNum : null,
       expiresAt: attendanceSession.expiresAt,
     }, { status: 201 });
   } catch (error) {
