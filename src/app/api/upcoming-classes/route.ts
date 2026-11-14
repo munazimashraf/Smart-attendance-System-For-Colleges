@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { getTimeMinutes, formatTimeOnly } from "@/lib/timetable";
+import { getCancellation } from "@/lib/class-cancellations";
 
 export const dynamic = "force-dynamic";
 
@@ -72,7 +73,7 @@ export async function GET(_request: NextRequest) {
     });
 
     const now = new Date();
-    const upcoming = classes
+    const rawUpcoming = classes
       .flatMap((classRecord) =>
         classRecord.timetableEntries.map((slot) => {
           const nextStart = getNextOccurrence(slot.dayOfWeek, slot.startTime, now);
@@ -93,11 +94,21 @@ export async function GET(_request: NextRequest) {
         })
       )
       .sort((a, b) => a.startTime.getTime() - b.startTime.getTime())
-      .slice(0, 3)
-      .map((item) => ({
-        ...item,
-        startTime: item.startTime.toISOString(),
-      }));
+      .slice(0, 3);
+
+    const upcoming = await Promise.all(
+      rawUpcoming.map(async (item) => {
+        const dateStr = item.startTime.toISOString().split("T")[0];
+        const cancellation = await getCancellation(item.classId, dateStr);
+        return {
+          ...item,
+          startTime: item.startTime.toISOString(),
+          isCancelled: !!cancellation,
+          cancelReason: cancellation?.reason || null,
+          cancelledBy: cancellation?.teacherName || null,
+        };
+      })
+    );
 
     return NextResponse.json(upcoming);
   } catch (error) {
