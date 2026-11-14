@@ -6,15 +6,17 @@ import {
   Calendar,
   Clock,
   MapPin,
-  Upload,
-  FileText,
   Download,
   ExternalLink,
   Trash2,
-  CheckCircle2,
   X,
-  FileSpreadsheet,
   ArrowRight,
+  Maximize2,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
+  Image as ImageIcon,
+  Camera,
 } from "lucide-react";
 import axios from "axios";
 import toast from "react-hot-toast";
@@ -42,6 +44,7 @@ interface TimetableDoc {
   fileType: string;
   uploadedAt: string;
   uploadedBy: string;
+  isDefault?: boolean;
 }
 
 interface TeacherTimetableCardProps {
@@ -59,6 +62,15 @@ const dayIndexMap: Record<number, string> = {
   5: "Fri",
 };
 
+const OFFICIAL_FALLBACK_DOC: TimetableDoc = {
+  url: "/timetables/official-timetable.jpg",
+  fileName: "DoCS_MCA_Official_Timetable.jpg",
+  fileType: "image/jpeg",
+  uploadedAt: new Date().toISOString(),
+  uploadedBy: "Department of Computer Science",
+  isDefault: true,
+};
+
 export function TeacherTimetableCard({
   teacherId,
   isHodOrAdmin: _isHodOrAdmin = false,
@@ -72,11 +84,13 @@ export function TeacherTimetableCard({
     const today = new Date().getDay();
     return dayIndexMap[today] || "Mon";
   });
-  const [activeTab, setActiveTab] = useState<"schedule" | "document">("schedule");
+  const [viewMode, setViewMode] = useState<"photo" | "schedule">("photo");
   const [showUploadModal, setShowUploadModal] = useState(false);
+  const [showPhotoViewer, setShowPhotoViewer] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [filePreview, setFilePreview] = useState<string | null>(null);
+  const [zoomLevel, setZoomLevel] = useState(1);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -90,11 +104,17 @@ export function TeacherTimetableCard({
         ? `/api/teacher/timetable?teacherId=${teacherId}`
         : "/api/teacher/timetable";
       const res = await axios.get(url);
-      setTimetableDoc(res.data.document || null);
+      if (res.data.document) {
+        setTimetableDoc(res.data.document);
+      } else {
+        // Fall back to official departmental timetable photo
+        setTimetableDoc(OFFICIAL_FALLBACK_DOC);
+      }
       setDbSlots(res.data.dbSlots || []);
       setFallbackSlots(res.data.fallbackSlots || []);
     } catch (err: any) {
       console.error("Failed to load teacher timetable:", err);
+      setTimetableDoc(OFFICIAL_FALLBACK_DOC);
     } finally {
       setLoading(false);
     }
@@ -105,7 +125,7 @@ export function TeacherTimetableCard({
     if (!file) return;
 
     if (!file.type.includes("pdf") && !file.type.startsWith("image/")) {
-      toast.error("Please upload a PDF or image file (PNG, JPG)");
+      toast.error("Please upload a photo (PNG, JPG) or PDF");
       return;
     }
     if (file.size > 15 * 1024 * 1024) {
@@ -126,7 +146,7 @@ export function TeacherTimetableCard({
   const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedFile) {
-      toast.error("Please select a file to upload");
+      toast.error("Please select a timetable photo to upload");
       return;
     }
 
@@ -142,12 +162,12 @@ export function TeacherTimetableCard({
         headers: { "Content-Type": "multipart/form-data" },
       });
 
-      toast.success(res.data.message || "Timetable uploaded successfully!");
+      toast.success(res.data.message || "Timetable photo uploaded successfully!");
       setTimetableDoc(res.data.document);
       setShowUploadModal(false);
       setSelectedFile(null);
       setFilePreview(null);
-      setActiveTab("document");
+      setViewMode("photo");
     } catch (err: any) {
       toast.error(err?.response?.data?.error || "Failed to upload timetable");
     } finally {
@@ -156,21 +176,19 @@ export function TeacherTimetableCard({
   };
 
   const handleDeleteDocument = async () => {
-    if (!window.confirm("Are you sure you want to delete this timetable document?")) return;
+    if (!window.confirm("Are you sure you want to remove your custom timetable photo?")) return;
     try {
       const url = teacherId
         ? `/api/teacher/timetable?teacherId=${teacherId}`
         : "/api/teacher/timetable";
       await axios.delete(url);
-      toast.success("Timetable document removed");
-      setTimetableDoc(null);
-      setActiveTab("schedule");
+      toast.success("Custom timetable removed. Switched to official department photo.");
+      setTimetableDoc(OFFICIAL_FALLBACK_DOC);
     } catch (err: any) {
-      toast.error(err?.response?.data?.error || "Failed to delete timetable document");
+      toast.error(err?.response?.data?.error || "Failed to delete timetable");
     }
   };
 
-  // Combine DB slots or fallback slots
   const allSlots: TimetableSlot[] =
     dbSlots.length > 0
       ? dbSlots.map((s) => ({
@@ -202,268 +220,314 @@ export function TeacherTimetableCard({
     return dayName === selectedDay;
   });
 
+  const activePhotoUrl = timetableDoc?.url || "/timetables/official-timetable.jpg";
+  const isPdf = timetableDoc?.fileType?.includes("pdf");
+
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 15 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.48 }}
-      className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-800 p-5 sm:p-6 overflow-hidden"
-    >
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-100 dark:border-gray-800">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center">
-              <Calendar className="w-5 h-5" />
+    <>
+      <motion.div
+        initial={{ opacity: 0, y: 15 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.15 }}
+        className="bg-white dark:bg-slate-900/95 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-800 p-4 sm:p-5 overflow-hidden"
+      >
+        {/* Top Header Bar */}
+        <div className="flex items-center justify-between gap-3 mb-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+              <ImageIcon className="w-4 h-4" />
             </div>
-            <div>
-              <h3 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                {teacherName ? `${teacherName}'s Timetable` : "My Timetable"}
-                {timetableDoc && (
-                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3" />
-                    Document Uploaded
+            <div className="min-w-0">
+              <h3 className="text-sm sm:text-base font-bold text-gray-900 dark:text-white truncate flex items-center gap-2">
+                <span>{teacherName ? `${teacherName}'s Timetable` : "My Timetable"}</span>
+                {timetableDoc && !timetableDoc.isDefault && (
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 shrink-0">
+                    Custom Photo
                   </span>
                 )}
               </h3>
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                Weekly scheduled lectures &amp; uploaded personal timetable sheet
+              <p className="text-[11px] text-gray-500 dark:text-gray-400 truncate">
+                Tap photo to enlarge &amp; zoom • Updated schedule
               </p>
             </div>
           </div>
-        </div>
 
-        {/* Action Buttons */}
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            onClick={() => setShowUploadModal(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-sm transition"
-          >
-            <Upload className="w-3.5 h-3.5" />
-            <span>{timetableDoc ? "Replace Document" : "Upload Timetable"}</span>
-          </button>
-
-          {timetableDoc && (
-            <a
-              href={timetableDoc.url}
-              download={timetableDoc.fileName}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-slate-800 text-gray-700 dark:text-gray-300 rounded-xl text-xs font-semibold transition"
-              title="Download Timetable Document"
+          {/* Action buttons */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              onClick={() => setViewMode(viewMode === "photo" ? "schedule" : "photo")}
+              className="px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-slate-800 text-[11px] font-semibold text-gray-700 dark:text-gray-300 transition flex items-center gap-1"
+              title="Toggle Photo / Slot View"
             >
-              <Download className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Download</span>
-            </a>
-          )}
-        </div>
-      </div>
+              {viewMode === "photo" ? (
+                <>
+                  <Calendar className="w-3 h-3 text-blue-500" />
+                  <span className="hidden sm:inline">Slot View</span>
+                </>
+              ) : (
+                <>
+                  <ImageIcon className="w-3 h-3 text-blue-500" />
+                  <span>Photo View</span>
+                </>
+              )}
+            </button>
 
-      {/* Navigation Tabs */}
-      <div className="flex items-center gap-2 mt-4 mb-4">
-        <button
-          onClick={() => setActiveTab("schedule")}
-          className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
-            activeTab === "schedule"
-              ? "bg-blue-600 text-white shadow-sm"
-              : "bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-slate-700"
-          }`}
-        >
-          <Clock className="w-3.5 h-3.5" />
-          Weekly Schedule ({allSlots.length} Slots)
-        </button>
-
-        <button
-          onClick={() => setActiveTab("document")}
-          className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
-            activeTab === "document"
-              ? "bg-blue-600 text-white shadow-sm"
-              : "bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-slate-700"
-          }`}
-        >
-          <FileText className="w-3.5 h-3.5" />
-          Uploaded Document {timetableDoc ? "✓" : ""}
-        </button>
-      </div>
-
-      {/* TAB CONTENT: WEEKLY SCHEDULE */}
-      {activeTab === "schedule" && (
-        <div>
-          {/* Day Selector */}
-          <div className="flex items-center gap-1.5 mb-4 overflow-x-auto pb-1">
-            {dayNames.map((d) => (
-              <button
-                key={d}
-                onClick={() => setSelectedDay(d)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                  selectedDay === d
-                    ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-sm"
-                    : "border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-slate-800"
-                }`}
-              >
-                {d}
-              </button>
-            ))}
+            <button
+              onClick={() => setShowUploadModal(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-bold shadow-xs transition"
+              title="Upload custom timetable photo"
+            >
+              <Camera className="w-3 h-3" />
+              <span>{timetableDoc?.isDefault ? "Upload Photo" : "Replace"}</span>
+            </button>
           </div>
-
-          {loading ? (
-            <div className="text-center py-8 text-xs text-gray-500">Loading schedule...</div>
-          ) : filteredSlots.length === 0 ? (
-            <div className="text-center py-8 px-4 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-dashed border-gray-200 dark:border-gray-800">
-              <Calendar className="w-8 h-8 text-gray-400 mx-auto mb-2 opacity-60" />
-              <p className="text-xs font-medium text-gray-600 dark:text-gray-400">
-                No classes scheduled for {selectedDay}.
-              </p>
-              <p className="text-[11px] text-gray-400 mt-1">
-                You can also upload a PDF/Image of your full timetable using the button above.
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-              {filteredSlots.map((slot, i) => (
-                <div
-                  key={slot.id || i}
-                  className="p-3.5 border border-gray-200 dark:border-gray-700/80 rounded-xl bg-slate-50/60 dark:bg-slate-800/50 hover:border-blue-500 transition space-y-2"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="font-bold text-sm text-gray-900 dark:text-white line-clamp-1">
-                      {slot.subject}
-                    </p>
-                    {slot.isLab && (
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                        LAB
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-3 text-xs text-gray-600 dark:text-gray-300">
-                    <div className="flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5 text-blue-500" />
-                      <span>{slot.startTime ? `${slot.startTime} - ${slot.endTime}` : `Period ${slot.period || "-"}`}</span>
-                    </div>
-                    {slot.room && (
-                      <div className="flex items-center gap-1">
-                        <MapPin className="w-3.5 h-3.5 text-emerald-500" />
-                        <span>{slot.room}</span>
-                      </div>
-                    )}
-                  </div>
-
-                  {slot.className && (
-                    <div className="flex items-center justify-between pt-1 border-t border-gray-200/60 dark:border-gray-700/60 text-[11px]">
-                      <span className="text-gray-500 dark:text-gray-400">
-                        {slot.className} • Sec {slot.section}
-                      </span>
-                      {slot.classId && (
-                        <Link
-                          href={`/teacher/attendance?classId=${slot.classId}`}
-                          className="font-bold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-0.5"
-                        >
-                          Attendance <ArrowRight className="w-3 h-3" />
-                        </Link>
-                      )}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
         </div>
-      )}
 
-      {/* TAB CONTENT: UPLOADED DOCUMENT */}
-      {activeTab === "document" && (
-        <div>
-          {timetableDoc ? (
-            <div className="space-y-4">
-              {/* Document Banner */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900 rounded-xl gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs uppercase">
-                    {timetableDoc.fileType.includes("pdf") ? "PDF" : "IMG"}
+        {/* VIEW 1: PHOTO VIEW (DEFAULT) */}
+        {viewMode === "photo" && (
+          <div className="relative group">
+            {loading ? (
+              <div className="h-48 rounded-xl bg-slate-100 dark:bg-slate-800 animate-pulse flex items-center justify-center text-xs text-gray-400">
+                Loading timetable photo...
+              </div>
+            ) : isPdf ? (
+              // PDF container
+              <div className="border border-gray-200 dark:border-gray-800 rounded-xl overflow-hidden bg-slate-50 dark:bg-slate-800/40 p-4 text-center">
+                <div className="max-w-md mx-auto space-y-3">
+                  <div className="w-12 h-12 rounded-xl bg-blue-100 dark:bg-blue-900/40 text-blue-600 mx-auto flex items-center justify-center">
+                    <Calendar className="w-6 h-6" />
                   </div>
                   <div>
-                    <p className="text-sm font-bold text-gray-900 dark:text-white truncate max-w-xs sm:max-w-md">
-                      {timetableDoc.fileName}
+                    <p className="text-sm font-bold text-gray-900 dark:text-white">
+                      {timetableDoc?.fileName || "Timetable Document (PDF)"}
                     </p>
-                    <p className="text-[11px] text-gray-500 dark:text-gray-400">
-                      Uploaded by {timetableDoc.uploadedBy} on {new Date(timetableDoc.uploadedAt).toLocaleDateString()}
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      Uploaded PDF Timetable Document
                     </p>
                   </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <a
-                    href={timetableDoc.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-3 py-1.5 bg-white dark:bg-slate-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    Open Full
-                  </a>
-                  <a
-                    href={timetableDoc.url}
-                    download={timetableDoc.fileName}
-                    className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    Download
-                  </a>
-                  <button
-                    onClick={handleDeleteDocument}
-                    className="p-1.5 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition"
-                    title="Remove timetable document"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center justify-center gap-2 pt-1">
+                    <a
+                      href={activePhotoUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm transition"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      View PDF Fullscreen
+                    </a>
+                    <a
+                      href={activePhotoUrl}
+                      download={timetableDoc?.fileName || "timetable.pdf"}
+                      className="px-3 py-2 border border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-slate-800 text-gray-700 dark:text-gray-300 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Download
+                    </a>
+                  </div>
                 </div>
               </div>
-
-              {/* Document Preview Box */}
-              <div className="border border-gray-200 dark:border-gray-800 rounded-xl overflow-hidden bg-slate-50 dark:bg-slate-800/40 min-h-[350px] flex items-center justify-center">
-                {timetableDoc.fileType.includes("pdf") ? (
-                  <iframe
-                    src={timetableDoc.url}
-                    className="w-full h-[500px] border-none"
-                    title="Teacher Timetable PDF"
+            ) : (
+              // IMAGE / PHOTO VIEW: Clickable photo preview
+              <div
+                onClick={() => {
+                  setZoomLevel(1);
+                  setShowPhotoViewer(true);
+                }}
+                className="relative rounded-xl overflow-hidden border border-gray-200 dark:border-gray-800/80 cursor-pointer bg-slate-950 shadow-inner group/photo hover:ring-2 hover:ring-blue-500 transition"
+              >
+                {/* The Timetable Photo */}
+                <div className="relative w-full max-h-56 sm:max-h-72 overflow-hidden flex items-center justify-center bg-slate-900">
+                  <img
+                    src={activePhotoUrl}
+                    alt="Teacher Timetable"
+                    className="w-full h-auto object-cover sm:object-contain transition-transform duration-300 group-hover/photo:scale-[1.02]"
+                    loading="lazy"
                   />
-                ) : (
-                  <div className="p-4 text-center">
-                    <img
-                      src={timetableDoc.url}
-                      alt="Uploaded Timetable"
-                      className="max-h-[500px] mx-auto rounded-lg shadow-sm object-contain"
-                    />
+                  {/* Subtle dark vignette on bottom */}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/20 pointer-events-none" />
+                </div>
+
+                {/* Floating pill badge on photo */}
+                <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between pointer-events-none">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-black/70 backdrop-blur-md text-white border border-white/20 shadow-md">
+                    <Maximize2 className="w-3 h-3 text-blue-400" />
+                    <span>Tap to Open Photo (Zoom &amp; Pan)</span>
+                  </span>
+
+                  <span className="text-[10px] text-white/80 font-medium bg-black/60 backdrop-blur-md px-2 py-0.5 rounded-full border border-white/10">
+                    🔍 Fullscreen
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* VIEW 2: SCHEDULE BREAKDOWN VIEW */}
+        {viewMode === "schedule" && (
+          <div className="space-y-3 pt-1">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+              {dayNames.map((d) => (
+                <button
+                  key={d}
+                  onClick={() => setSelectedDay(d)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                    selectedDay === d
+                      ? "bg-blue-600 text-white shadow-sm"
+                      : "border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-slate-800"
+                  }`}
+                >
+                  {d}
+                </button>
+              ))}
+            </div>
+
+            {filteredSlots.length === 0 ? (
+              <div className="text-center py-6 px-4 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-dashed border-gray-200 dark:border-gray-800">
+                <p className="text-xs text-gray-500">No scheduled classes for {selectedDay}.</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {filteredSlots.map((slot, i) => (
+                  <div
+                    key={slot.id || i}
+                    className="p-3 border border-gray-200 dark:border-gray-700/80 rounded-xl bg-slate-50/60 dark:bg-slate-800/50 space-y-1.5 text-xs"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="font-bold text-gray-900 dark:text-white line-clamp-1">
+                        {slot.subject}
+                      </p>
+                      {slot.isLab && (
+                        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                          LAB
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 text-[11px] text-gray-500 dark:text-gray-400">
+                      <span className="flex items-center gap-1">
+                        <Clock className="w-3 h-3 text-blue-500" />
+                        {slot.startTime ? `${slot.startTime} - ${slot.endTime}` : `Period ${slot.period || "-"}`}
+                      </span>
+                      {slot.room && (
+                        <span className="flex items-center gap-1">
+                          <MapPin className="w-3 h-3 text-emerald-500" />
+                          {slot.room}
+                        </span>
+                      )}
+                    </div>
+                    {slot.classId && (
+                      <Link
+                        href={`/teacher/attendance?classId=${slot.classId}`}
+                        className="inline-flex items-center gap-1 font-bold text-blue-600 dark:text-blue-400 text-[11px] hover:underline pt-0.5"
+                      >
+                        Start Attendance <ArrowRight className="w-3 h-3" />
+                      </Link>
+                    )}
                   </div>
-                )}
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </motion.div>
+
+      {/* FULLSCREEN PHOTO LIGHTBOX VIEWER MODAL */}
+      <AnimatePresence>
+        {showPhotoViewer && (
+          <div className="fixed inset-0 z-50 flex flex-col bg-black/95 backdrop-blur-md">
+            {/* Lightbox Toolbar Header */}
+            <div className="flex items-center justify-between px-4 py-3 bg-black/80 border-b border-white/10 shrink-0 text-white z-10">
+              <div className="flex items-center gap-2 min-w-0">
+                <ImageIcon className="w-4 h-4 text-blue-400 shrink-0" />
+                <span className="text-sm font-bold truncate">
+                  {teacherName ? `${teacherName}'s Timetable` : "Timetable Photo"}
+                </span>
+                <span className="text-[10px] text-gray-400 hidden sm:inline">
+                  (Zoom: {Math.round(zoomLevel * 100)}%)
+                </span>
+              </div>
+
+              {/* Controls */}
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setZoomLevel((z) => Math.min(3, z + 0.25))}
+                  className="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition"
+                  title="Zoom In"
+                >
+                  <ZoomIn className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => setZoomLevel((z) => Math.max(0.75, z - 0.25))}
+                  className="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition"
+                  title="Zoom Out"
+                >
+                  <ZoomOut className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => setZoomLevel(1)}
+                  className="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition"
+                  title="Reset Zoom"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                </button>
+                <a
+                  href={activePhotoUrl}
+                  download={timetableDoc?.fileName || "timetable_photo.jpg"}
+                  className="p-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition"
+                  title="Download Photo"
+                >
+                  <Download className="w-4 h-4" />
+                </a>
+                <button
+                  onClick={() => setShowPhotoViewer(false)}
+                  className="p-2 rounded-lg bg-white/10 hover:bg-red-600 text-white transition ml-1"
+                  title="Close Fullscreen"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
             </div>
-          ) : (
-            <div className="text-center py-12 px-4 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-dashed border-gray-200 dark:border-gray-800">
-              <FileSpreadsheet className="w-12 h-12 text-gray-400 mx-auto mb-3 opacity-60" />
-              <h4 className="text-sm font-bold text-gray-800 dark:text-gray-200">
-                No Timetable Document Uploaded Yet
-              </h4>
-              <p className="text-xs text-gray-500 max-w-md mx-auto mt-1 mb-4">
-                You, your Department HOD, or an Administrator can upload a personalized timetable sheet (PDF or image).
-              </p>
+
+            {/* Scrollable / Zoomable Photo Area */}
+            <div className="flex-1 overflow-auto flex items-center justify-center p-4">
+              <motion.img
+                key={zoomLevel}
+                src={activePhotoUrl}
+                alt="Timetable Full View"
+                style={{
+                  transform: `scale(${zoomLevel})`,
+                  transformOrigin: "center center",
+                  transition: "transform 0.2s ease-out",
+                }}
+                className="max-h-[85vh] max-w-[95vw] object-contain rounded-lg shadow-2xl select-none"
+              />
+            </div>
+
+            {/* Bottom Footer Tip */}
+            <div className="py-2.5 px-4 bg-black/80 border-t border-white/10 text-center text-xs text-gray-400 shrink-0 flex items-center justify-between">
+              <span className="text-[11px]">
+                {timetableDoc?.isDefault
+                  ? "Showing Official DoCS Timetable Photo"
+                  : `Uploaded by ${timetableDoc?.uploadedBy}`}
+              </span>
               <button
-                onClick={() => setShowUploadModal(true)}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-sm transition"
+                onClick={() => {
+                  setShowPhotoViewer(false);
+                  setShowUploadModal(true);
+                }}
+                className="text-xs text-blue-400 hover:text-blue-300 font-semibold underline"
               >
-                <Upload className="w-3.5 h-3.5" />
-                Upload Timetable File Now
+                Upload Different Photo
               </button>
             </div>
-          )}
-        </div>
-      )}
+          </div>
+        )}
+      </AnimatePresence>
 
-      {/* UPLOAD MODAL */}
+      {/* UPLOAD TIMETABLE PHOTO MODAL */}
       <AnimatePresence>
         {showUploadModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -478,14 +542,14 @@ export function TeacherTimetableCard({
               </button>
 
               <div className="w-12 h-12 rounded-xl bg-blue-100 dark:bg-blue-900/40 text-blue-600 flex items-center justify-center mb-4">
-                <Upload className="w-6 h-6" />
+                <Camera className="w-6 h-6" />
               </div>
 
               <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-1">
-                {teacherName ? `Upload Timetable for ${teacherName}` : "Upload My Timetable"}
+                {teacherName ? `Upload Timetable Photo for ${teacherName}` : "Upload Timetable Photo"}
               </h3>
               <p className="text-xs text-gray-500 mb-5">
-                Upload your timetable sheet as a PDF document or high-resolution image (PNG, JPG).
+                Take a photo or upload an image of your timetable sheet (PNG, JPG, or PDF).
               </p>
 
               <form onSubmit={handleUploadSubmit} className="space-y-4">
@@ -496,39 +560,52 @@ export function TeacherTimetableCard({
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".pdf,image/png,image/jpeg,image/jpg"
+                    accept="image/*,.pdf"
                     onChange={handleFileChange}
                     className="hidden"
                   />
 
                   {selectedFile ? (
                     <div>
-                      <FileText className="w-8 h-8 text-blue-600 mx-auto mb-2" />
+                      <ImageIcon className="w-8 h-8 text-blue-600 mx-auto mb-2" />
                       <p className="text-xs font-bold text-gray-900 dark:text-white truncate">
                         {selectedFile.name}
                       </p>
                       <p className="text-[11px] text-gray-400 mt-0.5">
-                        {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB • Click to change file
+                        {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB • Tap to change
                       </p>
                     </div>
                   ) : (
                     <div>
-                      <Upload className="w-8 h-8 text-gray-400 mx-auto mb-2" />
+                      <Camera className="w-8 h-8 text-gray-400 mx-auto mb-2" />
                       <p className="text-xs font-semibold text-gray-700 dark:text-gray-300">
-                        Click to browse or drop file here
+                        Tap to take photo or choose from library
                       </p>
-                      <p className="text-[11px] text-gray-400 mt-1">Supports PDF, PNG, JPG (up to 15MB)</p>
+                      <p className="text-[11px] text-gray-400 mt-1">
+                        Supports Camera photos, PNG, JPG, or PDF (up to 15MB)
+                      </p>
                     </div>
                   )}
                 </div>
 
                 {filePreview && (
-                  <div className="max-h-40 overflow-hidden rounded-lg border border-gray-200">
+                  <div className="max-h-44 overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700">
                     <img src={filePreview} alt="Preview" className="w-full object-cover" />
                   </div>
                 )}
 
-                <div className="flex gap-3 pt-2">
+                {timetableDoc && !timetableDoc.isDefault && (
+                  <button
+                    type="button"
+                    onClick={handleDeleteDocument}
+                    className="w-full py-2 text-xs font-semibold text-red-600 hover:text-red-700 dark:text-red-400 flex items-center justify-center gap-1.5"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Reset to Default Department Photo
+                  </button>
+                )}
+
+                <div className="flex gap-3 pt-1">
                   <button
                     type="button"
                     onClick={() => setShowUploadModal(false)}
@@ -541,7 +618,7 @@ export function TeacherTimetableCard({
                     disabled={uploading || !selectedFile}
                     className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-sm transition"
                   >
-                    {uploading ? "Uploading..." : "Save Timetable"}
+                    {uploading ? "Uploading..." : "Save Timetable Photo"}
                   </button>
                 </div>
               </form>
@@ -549,6 +626,6 @@ export function TeacherTimetableCard({
           </div>
         )}
       </AnimatePresence>
-    </motion.div>
+    </>
   );
 }

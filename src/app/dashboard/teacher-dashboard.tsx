@@ -80,6 +80,10 @@ export default function TeacherDashboard() {
   return (
     <div className="space-y-5">
       <UpcomingClassBanner />
+
+      {/* Teacher Timetable Photo Card (Viewn like a photo directly below Upcoming Class) */}
+      <TeacherTimetableCard />
+
       {/* Stats Grid - 2 cols on mobile, 4 on desktop */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {statsData.map((stat, index) => {
@@ -157,9 +161,6 @@ export default function TeacherDashboard() {
           </div>
         )}
       </motion.div>
-
-      {/* Teacher's Personal Timetable (Below Upcoming Classes) */}
-      <TeacherTimetableCard />
 
       {/* Classes */}
       <motion.div
