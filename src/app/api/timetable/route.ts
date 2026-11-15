@@ -13,6 +13,7 @@ import {
   ensureMcaSem3ClassesInDatabase,
   ensureMitSem3ClassesInDatabase,
   ensureFyugpSem5ClassesInDatabase,
+  getCanonicalCourse,
 } from "@/lib/sync-timetable";
 import { formatTimeOnly } from "@/lib/timetable";
 
@@ -162,13 +163,9 @@ export async function GET(request: NextRequest) {
 
     // 3. Resolve the timetable schedule:
     // Check if there are database classes & timetable entries for this course and semester
-    const matchingClasses = await prisma.class.findMany({
+    const targetProg = getCanonicalCourse(selectedCourse);
+    const allClassesInSem = await prisma.class.findMany({
       where: {
-        OR: [
-          { name: { equals: selectedCourse, mode: "insensitive" } },
-          { name: { contains: selectedCourse, mode: "insensitive" } },
-          { name: `${selectedCourse} ${selectedSemester === 1 ? "1st" : selectedSemester === 2 ? "2nd" : selectedSemester === 3 ? "3rd" : `${selectedSemester}th`} Sem` },
-        ],
         semester: selectedSemester,
       },
       include: {
@@ -181,6 +178,10 @@ export async function GET(request: NextRequest) {
         },
       },
     });
+
+    const matchingClasses = allClassesInSem.filter(
+      (c) => getCanonicalCourse(c.name) === targetProg
+    );
 
     const hasDbSlots = matchingClasses.some((c) => c.timetableEntries.length > 0);
 

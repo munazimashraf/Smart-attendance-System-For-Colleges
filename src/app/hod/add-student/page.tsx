@@ -32,6 +32,7 @@ export default function AddStudentPage() {
   const [semester, setSemester] = useState(1);
   const [selectedCourse, setSelectedCourse] = useState("");
   const [courses, setCourses] = useState<Course[]>([]);
+  const [selectedSubjectIds, setSelectedSubjectIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [enrolledSubjectsCount, setEnrolledSubjectsCount] = useState(0);
@@ -60,7 +61,23 @@ export default function AddStudentPage() {
   };
 
   const currentCourse = courses.find((c) => c.courseName === selectedCourse);
-  const courseSubjects = currentCourse?.subjects || [];
+  const courseSubjects = (currentCourse?.subjects || []).filter(
+    (s) => s.semester === Number(semester)
+  );
+
+  useEffect(() => {
+    setSelectedSubjectIds(courseSubjects.map((s) => s.id));
+  }, [selectedCourse, semester, courses]);
+
+  const toggleSubjectId = (id: string) => {
+    setSelectedSubjectIds((prev) =>
+      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
+    );
+  };
+
+  const selectAllSubjectIds = () => {
+    setSelectedSubjectIds(courseSubjects.map((s) => s.id));
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,18 +115,19 @@ export default function AddStudentPage() {
 
       const newStudent = res.data;
 
-      // 2. Automatically enroll student in all subjects of the selected course
+      // 2. Automatically enroll student in selected subjects of this course & semester
       let count = 0;
-      try {
-        const enrollRes = await axios.post("/api/classes/enroll", {
-          studentId: newStudent.id,
-          courseName: selectedCourse,
-          semester: Number(semester),
-        });
-        count = enrollRes.data.enrolledCount || 0;
-        setEnrolledSubjectsCount(count);
-      } catch (enrollErr) {
-        console.error("Course enrollment notice:", enrollErr);
+      if (selectedSubjectIds.length > 0) {
+        try {
+          const enrollRes = await axios.post("/api/classes/enroll", {
+            studentId: newStudent.id,
+            classIds: selectedSubjectIds,
+          });
+          count = enrollRes.data.enrolledCount || 0;
+          setEnrolledSubjectsCount(count);
+        } catch (enrollErr) {
+          console.error("Course enrollment notice:", enrollErr);
+        }
       }
 
       toast.success(
@@ -357,25 +375,59 @@ export default function AddStudentPage() {
                     ))}
                   </select>
 
-                  {/* Alloted Subjects Preview */}
-                  {selectedCourse && courseSubjects.length > 0 && (
-                    <div className="p-3.5 bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 rounded-xl space-y-2">
-                      <p className="text-xs font-semibold text-indigo-900 dark:text-indigo-300 flex items-center gap-1.5">
-                        <BookOpen className="w-4 h-4 text-indigo-600" />
-                        This student will be automatically enrolled in all {courseSubjects.length} subjects:
+                  {/* Alloted Subjects Preview with Checkboxes */}
+                  {selectedCourse && courseSubjects.length > 0 ? (
+                    <div className="p-4 bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 rounded-xl space-y-2.5">
+                      <div className="flex items-center justify-between flex-wrap gap-2">
+                        <p className="text-xs font-semibold text-indigo-900 dark:text-indigo-300 flex items-center gap-1.5">
+                          <BookOpen className="w-4 h-4 text-indigo-600" />
+                          Subjects for {selectedCourse} — Semester {semester} ({selectedSubjectIds.length} of {courseSubjects.length} selected):
+                        </p>
+                        <button
+                          type="button"
+                          onClick={selectAllSubjectIds}
+                          className="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-100 hover:bg-indigo-200 text-indigo-700 dark:bg-indigo-900 dark:text-indigo-300 transition"
+                        >
+                          Select All
+                        </button>
+                      </div>
+
+                      <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                        Select which subjects to assign. If the student takes only one subject, check only that specific subject:
                       </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {courseSubjects.map((s) => (
-                          <span
-                            key={s.id}
-                            className="text-xs px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 text-indigo-800 dark:text-indigo-200 font-medium border border-indigo-200 dark:border-indigo-800 shadow-sm"
-                          >
-                            {s.subject} (Sem {s.semester})
-                          </span>
-                        ))}
+
+                      <div className="flex flex-wrap gap-2">
+                        {courseSubjects.map((s) => {
+                          const isChecked = selectedSubjectIds.includes(s.id);
+                          return (
+                            <button
+                              key={s.id}
+                              type="button"
+                              onClick={() => toggleSubjectId(s.id)}
+                              className={`text-xs px-3 py-1.5 rounded-lg font-medium border flex items-center gap-2 transition shadow-sm ${
+                                isChecked
+                                  ? "bg-indigo-600 text-white border-indigo-600"
+                                  : "bg-white dark:bg-slate-800 text-gray-500 dark:text-gray-400 border-gray-200 dark:border-gray-700 hover:border-indigo-400"
+                              }`}
+                            >
+                              <span
+                                className={`w-3.5 h-3.5 rounded-full flex items-center justify-center text-[10px] ${
+                                  isChecked ? "bg-white text-indigo-600 font-bold" : "border border-gray-300"
+                                }`}
+                              >
+                                {isChecked ? "✓" : ""}
+                              </span>
+                              <span>{s.subject}</span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
-                  )}
+                  ) : selectedCourse ? (
+                    <div className="p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl text-xs text-amber-800 dark:text-amber-300">
+                      ⚠️ No subjects configured for {selectedCourse} — Semester {semester}. Please add subjects for this semester under Manage Courses first.
+                    </div>
+                  ) : null}
                 </>
               )}
             </div>

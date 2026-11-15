@@ -50,6 +50,7 @@ function StudentRegistrationContent() {
 
   const [courseOptions, setCourseOptions] = useState<CourseOption[]>([]);
   const [availableDepartments, setAvailableDepartments] = useState<string[]>([]);
+  const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]);
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -105,6 +106,24 @@ function StudentRegistrationContent() {
 
   // Subjects strictly for the selected semester
   const currentSemesterSubjects = selectedCourseObj?.subjectsBySemester?.[semester] || [];
+
+  useEffect(() => {
+    if (currentSemesterSubjects.length > 0) {
+      setSelectedSubjects(currentSemesterSubjects);
+    } else {
+      setSelectedSubjects([]);
+    }
+  }, [courseName, semester, courseOptions]);
+
+  const toggleSubject = (subj: string) => {
+    setSelectedSubjects((prev) =>
+      prev.includes(subj) ? prev.filter((s) => s !== subj) : [...prev, subj]
+    );
+  };
+
+  const handleSelectAllSubjects = () => {
+    setSelectedSubjects(currentSemesterSubjects);
+  };
 
   const handleCourseChange = (newCourse: string) => {
     setCourseName(newCourse);
@@ -164,6 +183,11 @@ function StudentRegistrationContent() {
       return;
     }
 
+    if (selectedSubjects.length === 0) {
+      toast.error("Please select at least one subject to enroll in");
+      return;
+    }
+
     try {
       setSubmitting(true);
       const payload = {
@@ -175,6 +199,7 @@ function StudentRegistrationContent() {
         department: department.trim(),
         semester: Number(semester),
         courseName: courseName.trim() || "MCA",
+        selectedSubjects,
         password,
       };
 
@@ -185,7 +210,7 @@ function StudentRegistrationContent() {
         registrationNumber,
         courseName: courseName.trim() || "MCA",
         semester: Number(semester),
-        subjectsCount: currentSemesterSubjects.length,
+        subjectsCount: selectedSubjects.length,
       });
       setSubmitted(true);
       toast.success(res.data.message || "Registration submitted!");
@@ -470,33 +495,60 @@ function StudentRegistrationContent() {
           </div>
         </div>
 
-        {/* Dynamic Semester-Filtered Subjects Preview */}
+        {/* Dynamic Semester-Filtered Subjects Preview with Selectable Chips */}
         {currentSemesterSubjects.length > 0 ? (
-          <div className="bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/50 rounded-2xl p-3.5 text-xs space-y-2">
-            <div className="flex items-center justify-between">
+          <div className="bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/50 rounded-2xl p-4 text-xs space-y-2.5">
+            <div className="flex items-center justify-between flex-wrap gap-2">
               <p className="font-bold text-blue-900 dark:text-blue-200 flex items-center gap-1.5 text-xs">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
                 <span>
-                  Subjects for {courseName} — Semester {semester} ({currentSemesterSubjects.length}):
+                  Subjects for {courseName} — Semester {semester} ({selectedSubjects.length} of {currentSemesterSubjects.length} selected):
                 </span>
               </p>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300">
-                Active Curriculum
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              {currentSemesterSubjects.map((subj, idx) => (
-                <span
-                  key={idx}
-                  className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 text-blue-800 dark:text-blue-200 border border-blue-200 dark:border-blue-800 text-xs font-medium shadow-sm flex items-center gap-1.5"
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleSelectAllSubjects}
+                  className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 hover:bg-blue-200 text-blue-700 dark:bg-blue-900 dark:hover:bg-blue-800 dark:text-blue-300 transition"
                 >
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                  {subj}
-                </span>
-              ))}
+                  Select All
+                </button>
+              </div>
             </div>
-            <p className="text-[10px] text-blue-700/80 dark:text-blue-300/80 italic pt-0.5">
-              * Once your registration is confirmed by Admin, you will be automatically enrolled in all these {currentSemesterSubjects.length} classes.
+
+            <p className="text-[11px] text-gray-500 dark:text-gray-400">
+              Click any subject to toggle enrollment. If you are taking only one subject, select only that specific subject:
+            </p>
+
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
+              {currentSemesterSubjects.map((subj, idx) => {
+                const isSelected = selectedSubjects.includes(subj);
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => toggleSubject(subj)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all border ${
+                      isSelected
+                        ? "bg-blue-600 text-white border-blue-600 shadow-sm"
+                        : "bg-white dark:bg-slate-800 text-gray-500 dark:text-gray-400 border-gray-200 dark:border-gray-700 hover:border-blue-400"
+                    }`}
+                  >
+                    <span
+                      className={`w-3.5 h-3.5 rounded-full flex items-center justify-center text-[10px] ${
+                        isSelected ? "bg-white text-blue-600 font-bold" : "border border-gray-300"
+                      }`}
+                    >
+                      {isSelected ? "✓" : ""}
+                    </span>
+                    <span>{subj}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <p className="text-[10px] text-blue-700/80 dark:text-blue-300/80 italic pt-1 border-t border-blue-100 dark:border-blue-900/40">
+              * Only the {selectedSubjects.length} selected {selectedSubjects.length === 1 ? "subject" : "subjects"} will be assigned to your student account upon confirmation.
             </p>
           </div>
         ) : (

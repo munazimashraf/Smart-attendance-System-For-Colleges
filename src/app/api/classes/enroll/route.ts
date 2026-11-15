@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
+import { getCanonicalCourse } from "@/lib/sync-timetable";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
   try {
@@ -22,33 +25,30 @@ export async function POST(request: NextRequest) {
     let targetClassIds: string[] = [];
 
     if (Array.isArray(classIds) && classIds.length > 0) {
+      // Direct class IDs specified (e.g. specific subjects chosen by user)
       targetClassIds = classIds;
     } else if (classId) {
       targetClassIds = [classId];
     } else if (courseName) {
-      const where: any = { name: courseName };
-      if (semester) {
-        where.semester = Number(semester);
-      }
-      const classes = await prisma.class.findMany({
-        where,
-        select: { id: true },
-      });
-      targetClassIds = classes.map((c) => c.id);
+      const targetProg = getCanonicalCourse(courseName);
+      const targetSem = semester ? Number(semester) : null;
 
-      // If no semester-specific classes found, try matching just the course name
-      if (targetClassIds.length === 0 && semester) {
-        const anySemesterClasses = await prisma.class.findMany({
-          where: { name: courseName },
-          select: { id: true },
-        });
-        targetClassIds = anySemesterClasses.map((c) => c.id);
-      }
+      const allClasses = await prisma.class.findMany({
+        select: { id: true, name: true, semester: true },
+      });
+
+      targetClassIds = allClasses
+        .filter((c) => {
+          if (getCanonicalCourse(c.name) !== targetProg) return false;
+          if (targetSem !== null && c.semester !== targetSem) return false;
+          return true;
+        })
+        .map((c) => c.id);
     }
 
     if (targetClassIds.length === 0) {
       return NextResponse.json(
-        { error: "No matching classes found to enroll student" },
+        { error: "No matching classes found for this course and semester" },
         { status: 404 }
       );
     }

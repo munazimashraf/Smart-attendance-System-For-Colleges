@@ -475,7 +475,22 @@ export async function ensureAllCoursesClassesInDatabase() {
   ]);
 }
 
+// Canonical course extractor that strictly isolates FYUGP, MIT, MCA, and MCA / MIT
+export function getCanonicalCourse(
+  nameOrSubject: string | null | undefined
+): "FYUGP" | "MIT" | "MCA" | "MCA / MIT" | string {
+  if (!nameOrSubject) return "UNKNOWN";
+  const upper = nameOrSubject.trim().toUpperCase();
+  if (upper.includes("FYUGP")) return "FYUGP";
+  if (upper.includes("MCA / MIT") || upper.includes("MCA/MIT") || (upper.includes("MCA") && upper.includes("MIT")))
+    return "MCA / MIT";
+  if (upper.includes("MIT")) return "MIT";
+  if (upper.includes("MCA")) return "MCA";
+  return nameOrSubject.trim();
+}
+
 // Automatically sync student course enrollments to teacher classes
+// STRICT RULE: NEVER mix subjects across different courses or semesters.
 export async function syncStudentCourseEnrollments(studentId?: string) {
   try {
     const whereClause: any = { role: "STUDENT", isActive: true };
@@ -487,16 +502,27 @@ export async function syncStudentCourseEnrollments(studentId?: string) {
       where: whereClause,
       select: {
         id: true,
-        subject: true, // Holds course selection, e.g. "MCA", "MCA 3rd Sem", "MIT", "MIT 3rd Sem", "MCA / MIT"
+        subject: true, // Holds course selection, e.g. "MCA", "MIT", "FYUGP", "MCA / MIT"
         semester: true,
         department: true,
         studentClasses: {
-          select: { classId: true },
+          select: {
+            id: true,
+            classId: true,
+            class: {
+              select: {
+                id: true,
+                name: true,
+                semester: true,
+                subject: true,
+              },
+            },
+          },
         },
       },
     });
 
-    if (students.length === 0) return { syncedStudentsCount: 0, enrollmentsCreatedCount: 0 };
+    if (students.length === 0) return { syncedStudentsCount: 0, enrollmentsCreatedCount: 0, purgedCount: 0 };
 
     const allClasses = await prisma.class.findMany({
       select: {
@@ -509,96 +535,79 @@ export async function syncStudentCourseEnrollments(studentId?: string) {
       },
     });
 
-    if (allClasses.length === 0) return { syncedStudentsCount: 0, enrollmentsCreatedCount: 0 };
+    if (allClasses.length === 0) return { syncedStudentsCount: 0, enrollmentsCreatedCount: 0, purgedCount: 0 };
 
     let createdCount = 0;
+    let purgedCount = 0;
 
     for (const student of students) {
-      const existingClassIds = new Set(student.studentClasses.map((sc) => sc.classId));
-      const registeredCourse = (student.subject || "").trim().toLowerCase();
-      const sem = student.semester || (registeredCourse.includes("1") ? 1 : 3);
+      const studentProg = getCanonicalCourse(student.subject);
+      const studentSem = student.semester || 1;
 
-      // Match classes for this student
-      const matchingClasses = allClasses.filter((c) => {
-        const cName = c.name.toLowerCase();
-
-        // 1. Exact or loose course name match
-        if (registeredCourse) {
-          if (cName === registeredCourse) return true;
-
-          // FYUGP check
-          if (registeredCourse.includes("fyugp")) {
-            if (cName.includes("fyugp") && c.semester === sem) {
-              return true;
-            }
-          }
-
-          // MIT 3rd Sem check
-          if (
-            (registeredCourse.includes("mit") || registeredCourse === "mit") &&
-            !registeredCourse.includes("mca")
-          ) {
-            if (cName.includes("mit") && !cName.includes("mca") && c.semester === sem) {
-              return true;
-            }
-          }
-
-          // MCA 3rd Sem check
-          if (
-            (registeredCourse.includes("mca") || registeredCourse === "mca") &&
-            !registeredCourse.includes("mit")
-          ) {
-            if (cName.includes("mca") && !cName.includes("mit") && c.semester === sem) {
-              return true;
-            }
-          }
-
-          // MCA / MIT 1st Sem check
-          if (
-            (registeredCourse.includes("mca / mit") || registeredCourse.includes("mca/mit") || sem === 1) &&
-            (cName.includes("mca / mit") || cName.includes("mca/mit") || (c.semester === 1 && cName.includes("mca")))
-          ) {
-            return true;
-          }
-        }
-
-        // 2. Semester fallback match
-        if (c.semester === sem) {
-          if (registeredCourse.includes("fyugp") && cName.includes("fyugp")) return true;
-          if (registeredCourse.includes("mit") && cName.includes("mit")) return true;
-          if (registeredCourse.includes("mca") && !registeredCourse.includes("mit") && cName.includes("mca") && !cName.includes("mit")) return true;
-          if (sem === 1 && (cName.includes("mca") || cName.includes("mit"))) return true;
-        }
-
-        return false;
-      });
-
-      for (const mc of matchingClasses) {
-        if (!existingClassIds.has(mc.id)) {
+      // 1. PURGE INVALID ENROLLMENTS:
+      // If a student is currently enrolled in any class that does NOT belong to their canonical course
+      // OR does NOT belong to their exact semester, delete that enrollment immediately.
+      for (const sc of student.studentClasses) {
+        const cls = sc.class;
+        const clsProg = getCanonicalCourse(cls.name);
+        if (clsProg !== studentProg || cls.semester !== studentSem) {
           try {
-            await prisma.studentClass.upsert({
-              where: {
-                studentId_classId: {
-                  studentId: student.id,
-                  classId: mc.id,
-                },
-              },
-              create: {
-                studentId: student.id,
-                classId: mc.id,
-              },
-              update: {},
+            await prisma.studentClass.delete({
+              where: { id: sc.id },
             });
-            existingClassIds.add(mc.id);
-            createdCount++;
+            purgedCount++;
           } catch (_e) {}
         }
       }
+
+      // Re-read valid enrolled classes that belong strictly to this student's program and semester
+      const validEnrolledClasses = student.studentClasses.filter((sc) => {
+        const cls = sc.class;
+        return getCanonicalCourse(cls.name) === studentProg && cls.semester === studentSem;
+      });
+
+      // 2. PRESERVE SELECTIVE ENROLLMENTS:
+      // If the student already has at least one valid subject enrolled for their course & semester,
+      // respect that selection and DO NOT forcibly add any other subjects!
+      // (E.g., if a student enrolled in FYUGP first semester selected only 1 subject, keep only that 1 subject).
+      if (validEnrolledClasses.length > 0) {
+        continue;
+      }
+
+      // 3. AUTO-ENROLL ONLY IF 0 VALID CLASSES:
+      // If the student has ZERO valid enrollments (e.g. brand new user with no classes),
+      // allot ONLY the classes matching both their canonical course AND their exact semester.
+      const matchingClasses = allClasses.filter((c) => {
+        return getCanonicalCourse(c.name) === studentProg && c.semester === studentSem;
+      });
+
+      for (const mc of matchingClasses) {
+        try {
+          await prisma.studentClass.upsert({
+            where: {
+              studentId_classId: {
+                studentId: student.id,
+                classId: mc.id,
+              },
+            },
+            create: {
+              studentId: student.id,
+              classId: mc.id,
+            },
+            update: {},
+          });
+          createdCount++;
+        } catch (_e) {}
+      }
     }
 
-    return { syncedStudentsCount: students.length, enrollmentsCreatedCount: createdCount };
+    return {
+      syncedStudentsCount: students.length,
+      enrollmentsCreatedCount: createdCount,
+      purgedCount,
+    };
   } catch (err) {
     console.warn("syncStudentCourseEnrollments error:", err);
-    return { syncedStudentsCount: 0, enrollmentsCreatedCount: 0 };
+    return { syncedStudentsCount: 0, enrollmentsCreatedCount: 0, purgedCount: 0 };
   }
 }

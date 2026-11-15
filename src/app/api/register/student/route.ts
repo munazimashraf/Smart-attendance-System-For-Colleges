@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import bcrypt from "bcrypt";
-import { ensureAllCoursesClassesInDatabase } from "@/lib/sync-timetable";
+import { ensureAllCoursesClassesInDatabase, getCanonicalCourse } from "@/lib/sync-timetable";
 import {
   MCA_SEM3_TIMETABLE,
   MIT_SEM3_TIMETABLE,
@@ -134,19 +134,7 @@ export async function GET() {
           deptSet.add(normDept);
         }
 
-        const rawName = (cls.name || "").trim();
-        const upper = rawName.toUpperCase();
-        let targetKey = "";
-
-        if (upper.includes("MCA / MIT") || upper.includes("MCA/MIT")) {
-          targetKey = "MCA / MIT";
-        } else if (upper.includes("FYUGP")) {
-          targetKey = "FYUGP";
-        } else if (upper.includes("MIT") && !upper.includes("MCA")) {
-          targetKey = "MIT";
-        } else if (upper.includes("MCA") && !upper.includes("MIT")) {
-          targetKey = "MCA";
-        }
+        const targetKey = getCanonicalCourse(cls.name);
 
         if (targetKey && coursesMap.has(targetKey)) {
           const entry = coursesMap.get(targetKey)!;
@@ -201,6 +189,7 @@ export async function POST(request: NextRequest) {
       semester,
       courseName,
       phone,
+      selectedSubjects,
     } = body;
 
     if (!firstName?.trim() || !lastName?.trim()) {
@@ -290,6 +279,36 @@ export async function POST(request: NextRequest) {
         isActive: false, // PENDING CONFIRMATION BY ADMIN
       },
     });
+
+    // If specific classes/subjects were selected or exist for this course & semester, enroll them directly
+    try {
+      const canonicalProg = getCanonicalCourse(cleanCourse);
+      const allClasses = await prisma.class.findMany({
+        where: { semester: semNum },
+        select: { id: true, name: true, subject: true, semester: true },
+      });
+
+      const matchingClasses = allClasses.filter((c) => {
+        if (getCanonicalCourse(c.name) !== canonicalProg) return false;
+        if (Array.isArray(selectedSubjects) && selectedSubjects.length > 0) {
+          return selectedSubjects.some(
+            (s: string) => s.trim().toLowerCase() === c.subject.trim().toLowerCase()
+          );
+        }
+        return true;
+      });
+
+      for (const mc of matchingClasses) {
+        await prisma.studentClass.create({
+          data: {
+            studentId: newUser.id,
+            classId: mc.id,
+          },
+        });
+      }
+    } catch (_enrollErr) {
+      console.warn("Student initial enrollment warning:", _enrollErr);
+    }
 
     return NextResponse.json(
       {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
+import { getCanonicalCourse } from "@/lib/sync-timetable";
 
 export const dynamic = "force-dynamic";
 
@@ -43,20 +44,24 @@ export async function POST(
       return NextResponse.json({ error: "Only students can be assigned/transferred between courses" }, { status: 400 });
     }
 
-    // Find all classes associated with newCourseName
-    const newCourseClasses = await prisma.class.findMany({
-      where: { name: newCourseName.trim() },
+    const targetProg = getCanonicalCourse(newCourseName.trim());
+    const targetSemester = Number(semester) || student.semester || 1;
+
+    // Find classes matching target course and target semester strictly
+    const allClasses = await prisma.class.findMany({
       orderBy: [{ semester: "asc" }, { subject: "asc" }],
     });
 
+    const newCourseClasses = allClasses.filter(
+      (c) => getCanonicalCourse(c.name) === targetProg && c.semester === targetSemester
+    );
+
     if (newCourseClasses.length === 0) {
       return NextResponse.json({
-        error: `No classes/subjects found under course '${newCourseName}'. Please ensure the course exists under Courses.`,
+        error: `No classes/subjects found under course '${newCourseName}' for Semester ${targetSemester}. Please ensure the course subjects exist.`,
       }, { status: 400 });
     }
 
-    // Determine target semester and department
-    const targetSemester = Number(semester) || newCourseClasses[0]?.semester || student.semester || 1;
     const targetDepartment = department?.trim() || newCourseClasses[0]?.department || student.department;
 
     // Use transaction to ensure complete transfer
@@ -66,7 +71,7 @@ export async function POST(
         where: { studentId: id },
       });
 
-      // 2. Enroll into all subjects of the new course
+      // 2. Enroll only into the subjects of the new course for this specific semester
       for (const cls of newCourseClasses) {
         await tx.studentClass.create({
           data: {
@@ -101,13 +106,15 @@ export async function POST(
 
     return NextResponse.json({
       success: true,
-      message: `Successfully transferred ${student.firstName} ${student.lastName} to ${newCourseName.trim()}! Enrolled in ${newCourseClasses.length} subjects.`,
-      user: updatedUser,
-      enrolledCount: newCourseClasses.length,
-      newCourseName: newCourseName.trim(),
+      message: `Successfully transferred ${student.firstName} ${student.lastName} to ${newCourseName} (Semester ${targetSemester}) with ${newCourseClasses.length} subjects!`,
+      student: updatedUser,
+      enrolledClasses: newCourseClasses,
     });
   } catch (error: any) {
-    console.error("Transfer student course error:", error);
-    return NextResponse.json({ error: error.message || "Failed to transfer student course" }, { status: 500 });
+    console.error("Course transfer error:", error);
+    return NextResponse.json(
+      { error: error?.message || "Internal server error" },
+      { status: 500 }
+    );
   }
 }
