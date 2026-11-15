@@ -44,7 +44,7 @@ export default function TimetablePage() {
   const [selectedSemester, setSelectedSemester] = useState<number>(3);
   const [userEnrolledCourse, setUserEnrolledCourse] = useState<string | null>(null);
   const [userEnrolledSemester, setUserEnrolledSemester] = useState<number | null>(null);
-  const [coursesList, setCoursesList] = useState<string[]>(["MCA", "MIT", "MCA / MIT"]);
+  const [coursesList, setCoursesList] = useState<string[]>(["MCA", "MIT", "FYUGP", "MCA / MIT"]);
   const [scheduleData, setScheduleData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -141,6 +141,7 @@ export default function TimetablePage() {
 
   const isMcaSem3 = (selectedCourse === "MCA" || selectedCourse === "MCA 3rd Sem") && selectedSemester === 3;
   const isMitSem3 = selectedCourse === "MIT" && selectedSemester === 3;
+  const isFyugpSem5 = selectedCourse === "FYUGP" && selectedSemester === 5;
   const isMcaMitSem1 = (selectedCourse === "MCA / MIT" || selectedCourse === "MCA") && selectedSemester === 1;
 
   if (loading && !scheduleData) {
@@ -259,6 +260,8 @@ export default function TimetablePage() {
                     <option value={4}>Semester 4th</option>
                     <option value={5}>Semester 5th</option>
                     <option value={6}>Semester 6th</option>
+                    <option value={7}>Semester 7th</option>
+                    <option value={8}>Semester 8th</option>
                   </select>
                   <ChevronDown className="w-4 h-4 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
@@ -294,7 +297,7 @@ export default function TimetablePage() {
 
             <button
               onClick={() => handleSelectPreset("MCA", 3)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
                 isMcaSem3
                   ? "bg-blue-600 text-white shadow-sm"
                   : "bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-slate-700"
@@ -310,7 +313,7 @@ export default function TimetablePage() {
 
             <button
               onClick={() => handleSelectPreset("MIT", 3)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
                 isMitSem3
                   ? "bg-blue-600 text-white shadow-sm"
                   : "bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-slate-700"
@@ -325,8 +328,24 @@ export default function TimetablePage() {
             </button>
 
             <button
+              onClick={() => handleSelectPreset("FYUGP", 5)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                isFyugpSem5
+                  ? "bg-blue-600 text-white shadow-sm"
+                  : "bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-slate-700"
+              }`}
+            >
+              <span>FYUGP (Semester 5th)</span>
+              <span className={`text-[9px] px-1.5 py-0.2 rounded font-black ${
+                isFyugpSem5 ? "bg-white/20 text-white" : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+              }`}>
+                Autumn 2026
+              </span>
+            </button>
+
+            <button
               onClick={() => handleSelectPreset("MCA / MIT", 1)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
                 isMcaMitSem1
                   ? "bg-blue-600 text-white shadow-sm"
                   : "bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-slate-700"

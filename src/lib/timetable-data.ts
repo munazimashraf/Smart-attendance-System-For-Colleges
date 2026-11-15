@@ -612,10 +612,99 @@ export const MCA_SEM1_TIMETABLE: CourseTimetable = {
   ],
 };
 
+// ============================================================================
+// 4. FYUGP — SEMESTER 5TH OFFICIAL TIMETABLE (Autumn 2026)
+// ============================================================================
+export const FYUGP_SEM5_TIMETABLE: CourseTimetable = {
+  id: "FYUGP_SEM5",
+  courseName: "FYUGP",
+  semester: 5,
+  section: "A",
+  title: "Class Timetable — FYUGP, Semester 5th",
+  subtitle: "Autumn — 2026 — issued for the guidance of faculty and students.",
+  department: "Computer Science",
+  periods: CS_DEPARTMENT_PERIODS,
+  days: [
+    {
+      day: "Mon",
+      dayName: "Monday",
+      dayOfWeek: 1,
+      slots: [
+        { period: 1, subject: "Data Analytics", teacher: "Dr Najmu Nissa", room: "R-002 SET" },
+        { period: 2, subject: "Web Application Development-CS", teacher: "Dr Mujtaba A Qureshi", room: "R-002 SET" },
+        { period: 3, subject: "Programming in JAVA", teacher: "Dr Shimu Firdoos", room: "R-002 SET" },
+        { period: 4, subject: "Deep Learning-AI", teacher: "Faculty from CAI", room: "R-002 SET" },
+        { period: "LUNCH", subject: "LUNCH", isLunch: true },
+        { period: 5, subject: "Software Engineering", teacher: "Dr Shafia", room: "R-002 SET" },
+        { period: 6, subject: "Deep Learning-CS", teacher: "Faculty from CAI", room: "R-002 SET" },
+        { period: 7, subject: "Web Application Development-AI", teacher: "Dr Mujtaba A Qureshi", room: "R-002 SET" },
+      ],
+    },
+    {
+      day: "Tue",
+      dayName: "Tuesday",
+      dayOfWeek: 2,
+      slots: [
+        { period: 1, subject: "Web Application Development-CS", teacher: "Dr Mujtaba A Qureshi", room: "R-002 SET" },
+        { period: 2, subject: "Deep Learning-AI", teacher: "Faculty from CAI", room: "R-002 SET" },
+        { period: 3, subject: "Deep Learning-CS", teacher: "Faculty from CAI", room: "R-002 SET" },
+        { period: 4, subject: "Data Analytics", teacher: "Dr Najmu Nissa", room: "R-002 SET" },
+        { period: "LUNCH", subject: "LUNCH", isLunch: true },
+        { period: 5, subject: "Software Engineering", teacher: "Dr Shafia", room: "R-002 SET" },
+        { period: 6, subject: "Web Application Development-AI", teacher: "Dr Mujtaba A Qureshi", room: "R-002 SET" },
+        { period: 7, subject: "LIBRARY", teacher: "Librarian", room: "Central Library" },
+      ],
+    },
+    {
+      day: "Wed",
+      dayName: "Wednesday",
+      dayOfWeek: 3,
+      slots: [
+        { period: "1-2", subject: "Programming in JAVA (Lab)", teacher: "Dr Shimu Firdoos", room: "DoCS Lab1", isLab: true },
+        { period: 3, subject: "Software Engineering", teacher: "Dr Shafia", room: "R-002 SET" },
+        { period: 4, subject: "Web Application Development-AI", teacher: "Dr Mujtaba A Qureshi", room: "R-002 SET" },
+        { period: "LUNCH", subject: "LUNCH", isLunch: true },
+        { period: 5, subject: "Web Application Development-CS", teacher: "Dr Mujtaba A Qureshi", room: "R-002 SET" },
+        { period: 6, subject: "Mentor-Mentee", teacher: "Advisory / Mentor", room: "R-002 SET" },
+        { period: 7, subject: "LIBRARY", teacher: "Librarian", room: "Central Library" },
+      ],
+    },
+    {
+      day: "Thu",
+      dayName: "Thursday",
+      dayOfWeek: 4,
+      slots: [
+        { period: 1, subject: "Mentor-Mentee", teacher: "Advisory / Mentor", room: "R-002 SET" },
+        { period: 2, subject: "Deep Learning-AI", teacher: "Faculty from CAI", room: "R-002 SET" },
+        { period: 3, subject: "Data Analytics", teacher: "Dr Najmu Nissa", room: "R-002 SET" },
+        { period: 4, subject: "Programming in JAVA", teacher: "Dr Shimu Firdoos", room: "R-002 SET" },
+        { period: "LUNCH", subject: "LUNCH", isLunch: true },
+        { period: 5, subject: "Deep Learning-CS", teacher: "Faculty from CAI", room: "R-002 SET" },
+        { period: "6-7", subject: "Web Application Development-AI (Lab)", teacher: "Dr Mujtaba A Qureshi", room: "DoCS Lab1", isLab: true },
+      ],
+    },
+    {
+      day: "Fri",
+      dayName: "Friday",
+      dayOfWeek: 5,
+      slots: [
+        { period: 1, subject: "Programming in JAVA", teacher: "Dr Shimu Firdoos", room: "R-002 SET" },
+        { period: 2, subject: "Deep Learning-AI", teacher: "Faculty from CAI", room: "R-002 SET" },
+        { period: 3, subject: "Deep Learning-CS", teacher: "Faculty from CAI", room: "R-002 SET" },
+        { period: 4, subject: "Data Analytics", teacher: "Dr Najmu Nissa", room: "R-002 SET" },
+        { period: "LUNCH", subject: "LUNCH", isLunch: true },
+        { period: 5, subject: "Software Engineering", teacher: "Dr Shafia", room: "R-002 SET" },
+        { period: "6-7", subject: "Web Application Development-CS (Lab)", teacher: "Dr Mujtaba A Qureshi", room: "DoCS Lab2", isLab: true },
+      ],
+    },
+  ],
+};
+
 // Available course timetable catalog
 export const ALL_COURSE_TIMETABLES: CourseTimetable[] = [
   MCA_SEM3_TIMETABLE,
   MIT_SEM3_TIMETABLE,
+  FYUGP_SEM5_TIMETABLE,
   MCA_SEM1_TIMETABLE,
 ];
 
@@ -623,6 +712,11 @@ export const ALL_COURSE_TIMETABLES: CourseTimetable[] = [
 export function findCourseTimetable(courseName: string, semester: number): CourseTimetable | null {
   const cleanCourse = courseName.trim().toLowerCase();
   
+  // FYUGP 5th Sem
+  if (cleanCourse.includes("fyugp") && semester === 5) {
+    return FYUGP_SEM5_TIMETABLE;
+  }
+
   // MIT 3rd Sem
   if (cleanCourse.includes("mit") && !cleanCourse.includes("mca") && semester === 3) {
     return MIT_SEM3_TIMETABLE;

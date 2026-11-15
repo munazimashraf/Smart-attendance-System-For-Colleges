@@ -4,6 +4,7 @@ import { timeOnly } from "@/lib/timetable";
 import {
   MCA_SEM3_TIMETABLE,
   MIT_SEM3_TIMETABLE,
+  FYUGP_SEM5_TIMETABLE,
   MCA_SEM1_TIMETABLE,
   CourseTimetable,
 } from "@/lib/timetable-data";
@@ -19,13 +20,14 @@ export const ALL_TEACHERS = [
   { firstName: "Dr. Yasir", lastName: "Rashid", email: "yasir.rashid@iust.ac.in", department: "Computer Science", subject: "Database Management System" },
   { firstName: "Faculty", lastName: "Mentor", email: "mentor@iust.ac.in", department: "Computer Science", subject: "Advisory" },
 
-  // New teachers (from MCA Sem 3)
+  // Teachers (from MCA Sem 3 & FYUGP Sem 5)
   { firstName: "Dr. Naira", lastName: "Shah", email: "naira.shah@iust.ac.in", department: "Computer Science", subject: "Analysis and Design of Algorithms" },
   { firstName: "Prof. Rumaan", lastName: "Bashir", email: "rumaan.bashir@iust.ac.in", department: "Computer Science", subject: "Data Communication & Networks" },
   { firstName: "Dr. Nawaz Ali", lastName: "Lone", email: "nawaz.lone@iust.ac.in", department: "Computer Science", subject: "Machine Learning" },
   { firstName: "Dr. Shimu", lastName: "Firdoos", email: "shimu.firdoos@iust.ac.in", department: "Computer Science", subject: "Natural Language Processing" },
-  { firstName: "Dr. Najmu", lastName: "Nissa", email: "najmu.nissa@iust.ac.in", department: "Computer Science", subject: "Bioinformatics" },
+  { firstName: "Dr. Najmu", lastName: "Nissa", email: "najmu.nissa@iust.ac.in", department: "Computer Science", subject: "Data Analytics" },
   { firstName: "Dr. Syed Mohsin", lastName: "Saif", email: "mohsin.saif@iust.ac.in", department: "Computer Science", subject: "Computer Networks" },
+  { firstName: "Faculty", lastName: "from CAI", email: "cai.faculty@iust.ac.in", department: "Computer Science", subject: "Deep Learning" },
 ];
 
 export async function ensureAllTeachersExist(): Promise<Map<string, string>> {
@@ -263,15 +265,19 @@ export async function syncAllTimetablesToDatabase() {
   // Sync MIT 3rd Sem (Autumn 2026 Official)
   const resMit3 = await syncSingleCourseTimetable(MIT_SEM3_TIMETABLE, teacherMap, "MIT 3rd Sem");
 
+  // Sync FYUGP 5th Sem (Autumn 2026 Official)
+  const resFyugp5 = await syncSingleCourseTimetable(FYUGP_SEM5_TIMETABLE, teacherMap, "FYUGP 5th Sem");
+
   // Sync MCA / MIT Semester 1st
   const resSem1 = await syncSingleCourseTimetable(MCA_SEM1_TIMETABLE, teacherMap);
 
   return {
     mcaSem3: resSem3,
     mitSem3: resMit3,
+    fyugpSem5: resFyugp5,
     mcaSem1: resSem1,
-    totalClasses: resSem3.classesCount + resMit3.classesCount + resSem1.classesCount,
-    totalSlots: resSem3.slotsCount + resMit3.slotsCount + resSem1.slotsCount,
+    totalClasses: resSem3.classesCount + resMit3.classesCount + resFyugp5.classesCount + resSem1.classesCount,
+    totalSlots: resSem3.slotsCount + resMit3.slotsCount + resFyugp5.slotsCount + resSem1.slotsCount,
   };
 }
 
@@ -282,7 +288,9 @@ export async function allotTimetableToCourse(targetCourseName: string) {
   const upper = targetCourseName.toUpperCase();
   let timetable = MCA_SEM3_TIMETABLE;
 
-  if (upper.includes("MIT") && (upper.includes("3") || upper.includes("THIRD"))) {
+  if (upper.includes("FYUGP")) {
+    timetable = FYUGP_SEM5_TIMETABLE;
+  } else if (upper.includes("MIT") && (upper.includes("3") || upper.includes("THIRD"))) {
     timetable = MIT_SEM3_TIMETABLE;
   } else if (upper.includes("1") || upper.includes("FIRST")) {
     timetable = MCA_SEM1_TIMETABLE;
@@ -294,7 +302,9 @@ export async function allotTimetableToCourse(targetCourseName: string) {
       where: { name: targetCourseName },
       select: { semester: true },
     });
-    if (sample?.semester === 1) {
+    if (sample?.semester === 5) {
+      timetable = FYUGP_SEM5_TIMETABLE;
+    } else if (sample?.semester === 1) {
       timetable = MCA_SEM1_TIMETABLE;
     } else if (upper.includes("MIT")) {
       timetable = MIT_SEM3_TIMETABLE;
@@ -384,6 +394,43 @@ export async function ensureMitSem3ClassesInDatabase() {
   }
 }
 
+export async function ensureFyugpSem5ClassesInDatabase() {
+  try {
+    // 1. Check existing semester 5 classes for FYUGP
+    const existingFyugp = await prisma.class.findMany({
+      where: {
+        semester: 5,
+        OR: [
+          { name: { contains: "FYUGP", mode: "insensitive" } },
+          { name: "FYUGP 5th Sem" },
+        ],
+      },
+      select: { id: true, name: true, subject: true },
+    });
+
+    const existingCourseName = existingFyugp.length > 0 ? existingFyugp[0].name : "FYUGP 5th Sem";
+
+    const existingClassIds = existingFyugp.map((c) => c.id);
+    let slotsCount = 0;
+    if (existingClassIds.length > 0) {
+      slotsCount = await prisma.timetable.count({
+        where: {
+          classId: { in: existingClassIds },
+          isActive: true,
+        },
+      });
+    }
+
+    // If fewer than 6 subjects OR fewer than 15 timetable slots, allot them now
+    if (existingFyugp.length < 6 || slotsCount < 15) {
+      const teacherMap = await ensureAllTeachersExist();
+      await syncSingleCourseTimetable(FYUGP_SEM5_TIMETABLE, teacherMap, existingCourseName);
+    }
+  } catch (err) {
+    console.warn("ensureFyugpSem5ClassesInDatabase error:", err);
+  }
+}
+
 // Automatically sync student course enrollments to teacher classes
 export async function syncStudentCourseEnrollments(studentId?: string) {
   try {
@@ -435,6 +482,13 @@ export async function syncStudentCourseEnrollments(studentId?: string) {
         if (registeredCourse) {
           if (cName === registeredCourse) return true;
 
+          // FYUGP check
+          if (registeredCourse.includes("fyugp")) {
+            if (cName.includes("fyugp") && c.semester === sem) {
+              return true;
+            }
+          }
+
           // MIT 3rd Sem check
           if (
             (registeredCourse.includes("mit") || registeredCourse === "mit") &&
@@ -466,6 +520,7 @@ export async function syncStudentCourseEnrollments(studentId?: string) {
 
         // 2. Semester fallback match
         if (c.semester === sem) {
+          if (registeredCourse.includes("fyugp") && cName.includes("fyugp")) return true;
           if (registeredCourse.includes("mit") && cName.includes("mit")) return true;
           if (registeredCourse.includes("mca") && !registeredCourse.includes("mit") && cName.includes("mca") && !cName.includes("mit")) return true;
           if (sem === 1 && (cName.includes("mca") || cName.includes("mit"))) return true;

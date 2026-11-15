@@ -8,7 +8,13 @@ import {
   CourseTimetable,
   CS_DEPARTMENT_PERIODS,
 } from "@/lib/timetable-data";
-import { syncAllTimetablesToDatabase } from "@/lib/sync-timetable";
+import {
+  syncAllTimetablesToDatabase,
+  ensureMcaSem3ClassesInDatabase,
+  ensureMitSem3ClassesInDatabase,
+  ensureFyugpSem5ClassesInDatabase,
+} from "@/lib/sync-timetable";
+import { formatTimeOnly } from "@/lib/timetable";
 
 export const dynamic = "force-dynamic";
 
@@ -57,7 +63,10 @@ export async function GET(request: NextRequest) {
 
           if (!userEnrolledCourse && dbUser.subject) {
             const sub = dbUser.subject.toLowerCase();
-            if (sub.includes("mit")) {
+            if (sub.includes("fyugp")) {
+              userEnrolledCourse = "FYUGP";
+              userEnrolledSemester = sub.includes("5") ? 5 : 1;
+            } else if (sub.includes("mit")) {
               userEnrolledCourse = "MIT";
               userEnrolledSemester = sub.includes("1") ? 1 : 3;
             } else if (sub.includes("mca")) {
@@ -73,6 +82,9 @@ export async function GET(request: NextRequest) {
           } else if (userEnrolledCourse === "MIT 3rd Sem") {
             userEnrolledCourse = "MIT";
             userEnrolledSemester = 3;
+          } else if (userEnrolledCourse === "FYUGP 5th Sem") {
+            userEnrolledCourse = "FYUGP";
+            userEnrolledSemester = 5;
           }
         }
       } catch (_userErr) {
@@ -93,11 +105,15 @@ export async function GET(request: NextRequest) {
       });
     } catch (_e) {}
 
-    const courseNamesSet = new Set<string>(["MCA", "MIT", "MCA / MIT"]);
+    const courseNamesSet = new Set<string>(["MCA", "MIT", "FYUGP", "MCA / MIT"]);
     dbClasses.forEach((c) => {
       if (c.name) {
         if (c.name === "MCA 3rd Sem") {
           courseNamesSet.add("MCA");
+        } else if (c.name === "MIT 3rd Sem") {
+          courseNamesSet.add("MIT");
+        } else if (c.name === "FYUGP 5th Sem") {
+          courseNamesSet.add("FYUGP");
         } else {
           courseNamesSet.add(c.name);
         }
@@ -117,6 +133,9 @@ export async function GET(request: NextRequest) {
       } else if (courseIdParam === "MIT_SEM3") {
         selectedCourse = "MIT";
         selectedSemester = 3;
+      } else if (courseIdParam === "FYUGP_SEM5") {
+        selectedCourse = "FYUGP";
+        selectedSemester = 5;
       } else if (courseIdParam === "MCA_SEM1" || courseIdParam === "MCA_MIT_SEM1") {
         selectedCourse = "MCA / MIT";
         selectedSemester = 1;
@@ -132,79 +151,151 @@ export async function GET(request: NextRequest) {
       selectedSemester = semesterParam ? parseInt(semesterParam, 10) || 1 : 3;
     }
 
+    // Auto-ensure standard official timetables in DB
+    if (selectedCourse === "MCA" && selectedSemester === 3) {
+      await ensureMcaSem3ClassesInDatabase().catch(() => {});
+    } else if (selectedCourse === "MIT" && selectedSemester === 3) {
+      await ensureMitSem3ClassesInDatabase().catch(() => {});
+    } else if (selectedCourse === "FYUGP" && selectedSemester === 5) {
+      await ensureFyugpSem5ClassesInDatabase().catch(() => {});
+    }
+
     // 3. Resolve the timetable schedule:
-    // Check preset official timetables first
-    let selectedSchedule: CourseTimetable | null = findCourseTimetable(selectedCourse, selectedSemester);
-
-    // If not in presets, check if there are database timetable entries for this course and semester
-    if (!selectedSchedule) {
-      const matchingClasses = await prisma.class.findMany({
-        where: {
-          name: { equals: selectedCourse, mode: "insensitive" },
-          semester: selectedSemester,
+    // Check if there are database classes & timetable entries for this course and semester
+    const matchingClasses = await prisma.class.findMany({
+      where: {
+        OR: [
+          { name: { equals: selectedCourse, mode: "insensitive" } },
+          { name: { contains: selectedCourse, mode: "insensitive" } },
+          { name: `${selectedCourse} ${selectedSemester === 1 ? "1st" : selectedSemester === 2 ? "2nd" : selectedSemester === 3 ? "3rd" : `${selectedSemester}th`} Sem` },
+        ],
+        semester: selectedSemester,
+      },
+      include: {
+        teacher: {
+          select: { firstName: true, lastName: true },
         },
-        include: {
-          teacher: {
-            select: { firstName: true, lastName: true },
-          },
-          timetableEntries: {
-            where: { isActive: true },
-          },
+        timetableEntries: {
+          where: { isActive: true },
+          orderBy: { startTime: "asc" },
         },
-      });
+      },
+    });
 
-      if (matchingClasses.length > 0) {
-        // Construct dynamic timetable from database records
-        const DAYS = [
-          { day: "Mon", dayName: "Monday", dayOfWeek: 1 },
-          { day: "Tue", dayName: "Tuesday", dayOfWeek: 2 },
-          { day: "Wed", dayName: "Wednesday", dayOfWeek: 3 },
-          { day: "Thu", dayName: "Thursday", dayOfWeek: 4 },
-          { day: "Fri", dayName: "Friday", dayOfWeek: 5 },
-        ];
+    const hasDbSlots = matchingClasses.some((c) => c.timetableEntries.length > 0);
 
-        const days = DAYS.map((d) => {
-          const slots: any[] = [];
-          for (const cls of matchingClasses) {
-            for (const entry of cls.timetableEntries) {
-              if (entry.dayOfWeek === d.dayOfWeek) {
-                const teacherName = cls.teacher ? `${cls.teacher.firstName} ${cls.teacher.lastName}`.trim() : "Faculty";
-                slots.push({
-                  period: 1, // default or calculated
-                  subject: cls.subject,
-                  teacher: teacherName,
-                  room: entry.room || "R-24 AB-1",
-                  isLab: cls.subject.toLowerCase().includes("lab"),
-                });
+    let selectedSchedule: CourseTimetable | null = null;
+
+    if (hasDbSlots) {
+      // Build dynamic timetable from database entries
+      const DAYS = [
+        { day: "Mon", dayName: "Monday", dayOfWeek: 1 },
+        { day: "Tue", dayName: "Tuesday", dayOfWeek: 2 },
+        { day: "Wed", dayName: "Wednesday", dayOfWeek: 3 },
+        { day: "Thu", dayName: "Thursday", dayOfWeek: 4 },
+        { day: "Fri", dayName: "Friday", dayOfWeek: 5 },
+      ];
+
+      const days = DAYS.map((d) => {
+        const slots: any[] = [];
+        for (const cls of matchingClasses) {
+          for (const entry of cls.timetableEntries) {
+            if (entry.dayOfWeek === d.dayOfWeek) {
+              const teacherName = cls.teacher
+                ? `${cls.teacher.firstName} ${cls.teacher.lastName}`.trim()
+                : "Faculty";
+              
+              const startStr = formatTimeOnly(entry.startTime);
+              const endStr = formatTimeOnly(entry.endTime);
+
+              // Determine period index
+              let periodNum: number | string = 1;
+              if (startStr.startsWith("9:40") || startStr.startsWith("09:40") || startStr.startsWith("9:10") || startStr.startsWith("09:10")) {
+                periodNum = 1;
+              } else if (startStr.startsWith("10:30") || startStr.startsWith("10:10") || startStr.startsWith("10:20")) {
+                periodNum = 2;
+              } else if (startStr.startsWith("11:20") || startStr.startsWith("11:10")) {
+                periodNum = 3;
+              } else if (startStr.startsWith("12:10")) {
+                periodNum = 4;
+              } else if (startStr.startsWith("1:55") || startStr.startsWith("13:55")) {
+                periodNum = 5;
+              } else if (startStr.startsWith("2:45") || startStr.startsWith("2:55") || startStr.startsWith("14:45")) {
+                periodNum = 6;
+              } else if (startStr.startsWith("3:35") || startStr.startsWith("3:55") || startStr.startsWith("15:35")) {
+                periodNum = 7;
               }
+
+              const isLab = cls.subject.toLowerCase().includes("lab");
+
+              slots.push({
+                period: periodNum,
+                time: `${startStr} - ${endStr}`,
+                subject: cls.subject,
+                teacher: teacherName,
+                room: entry.room || "Room Assigned",
+                isLab,
+              });
             }
           }
+        }
 
-          // Add lunch slot
-          slots.push({ period: "LUNCH", subject: "LUNCH", isLunch: true });
+        // Sort slots by period number
+        slots.sort((a, b) => Number(a.period || 0) - Number(b.period || 0));
 
-          return {
-            day: d.day,
-            dayName: d.dayName,
-            dayOfWeek: d.dayOfWeek,
-            slots,
-          };
-        });
+        // Add lunch slot in the middle if periods exist
+        if (slots.length > 0) {
+          const insertIdx = slots.findIndex((s) => Number(s.period) >= 5);
+          const lunchSlot = { period: "LUNCH", subject: "LUNCH", isLunch: true };
+          if (insertIdx !== -1) {
+            slots.splice(insertIdx, 0, lunchSlot);
+          } else {
+            slots.push(lunchSlot);
+          }
+        }
 
+        return {
+          day: d.day,
+          dayName: d.dayName,
+          dayOfWeek: d.dayOfWeek,
+          slots,
+        };
+      });
+
+      selectedSchedule = {
+        id: `${selectedCourse.replace(/\s+/g, "_")}_SEM${selectedSemester}`,
+        courseName: selectedCourse,
+        semester: selectedSemester,
+        section: "A",
+        title: `Class Timetable — ${selectedCourse}, Semester ${selectedSemester === 1 ? "1st" : selectedSemester === 2 ? "2nd" : selectedSemester === 3 ? "3rd" : `${selectedSemester}th`}`,
+        subtitle: `Department of Computer Science — Academic Year 2026`,
+        department: "Computer Science",
+        periods: CS_DEPARTMENT_PERIODS,
+        days,
+      };
+    } else {
+      // Check preset official timetables
+      selectedSchedule = findCourseTimetable(selectedCourse, selectedSemester);
+
+      if (!selectedSchedule) {
+        // Return blank schedule grid so added slots immediately reflect
         selectedSchedule = {
           id: `${selectedCourse.replace(/\s+/g, "_")}_SEM${selectedSemester}`,
           courseName: selectedCourse,
           semester: selectedSemester,
           section: "A",
-          title: `Class Timetable — ${selectedCourse}, Semester ${selectedSemester === 1 ? "1st" : selectedSemester === 3 ? "3rd" : `${selectedSemester}th`}`,
+          title: `Class Timetable — ${selectedCourse}, Semester ${selectedSemester === 1 ? "1st" : selectedSemester === 2 ? "2nd" : selectedSemester === 3 ? "3rd" : `${selectedSemester}th`}`,
           subtitle: `Department of Computer Science — Academic Year 2026`,
           department: "Computer Science",
           periods: CS_DEPARTMENT_PERIODS,
-          days,
+          days: [
+            { day: "Mon", dayName: "Monday", dayOfWeek: 1, slots: [] },
+            { day: "Tue", dayName: "Tuesday", dayOfWeek: 2, slots: [] },
+            { day: "Wed", dayName: "Wednesday", dayOfWeek: 3, slots: [] },
+            { day: "Thu", dayName: "Thursday", dayOfWeek: 4, slots: [] },
+            { day: "Fri", dayName: "Friday", dayOfWeek: 5, slots: [] },
+          ],
         };
-      } else {
-        // Fallback default
-        selectedSchedule = MCA_SEM3_TIMETABLE;
       }
     }
 
@@ -225,10 +316,11 @@ export async function GET(request: NextRequest) {
       userEnrolledCourse,
       userEnrolledSemester,
       coursesList,
-      availableSemesters: [1, 2, 3, 4, 5, 6],
+      availableSemesters: [1, 2, 3, 4, 5, 6, 7, 8],
       availablePresets: [
         { id: "MCA_SEM3", courseName: "MCA", semester: 3, label: "MCA — Semester 3rd (Autumn 2026 Official)", isOfficial: true },
         { id: "MIT_SEM3", courseName: "MIT", semester: 3, label: "MIT — Semester 3rd (Autumn 2026 Official)", isOfficial: true },
+        { id: "FYUGP_SEM5", courseName: "FYUGP", semester: 5, label: "FYUGP — Semester 5th (Autumn 2026 Official)", isOfficial: true },
         { id: "MCA_SEM1", courseName: "MCA / MIT", semester: 1, label: "MCA / MIT — Semester 1st", isOfficial: false },
       ],
       schedule: finalSchedule,
@@ -241,11 +333,12 @@ export async function GET(request: NextRequest) {
       selectedSemester: 3,
       userEnrolledCourse: null,
       userEnrolledSemester: null,
-      coursesList: ["MCA", "MIT", "MCA / MIT"],
-      availableSemesters: [1, 2, 3, 4, 5, 6],
+      coursesList: ["MCA", "MIT", "FYUGP", "MCA / MIT"],
+      availableSemesters: [1, 2, 3, 4, 5, 6, 7, 8],
       availablePresets: [
         { id: "MCA_SEM3", courseName: "MCA", semester: 3, label: "MCA — Semester 3rd (Autumn 2026 Official)", isOfficial: true },
         { id: "MIT_SEM3", courseName: "MIT", semester: 3, label: "MIT — Semester 3rd (Autumn 2026 Official)", isOfficial: true },
+        { id: "FYUGP_SEM5", courseName: "FYUGP", semester: 5, label: "FYUGP — Semester 5th (Autumn 2026 Official)", isOfficial: true },
         { id: "MCA_SEM1", courseName: "MCA / MIT", semester: 1, label: "MCA / MIT — Semester 1st", isOfficial: false },
       ],
       schedule: MCA_SEM3_TIMETABLE,
