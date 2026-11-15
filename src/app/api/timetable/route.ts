@@ -165,7 +165,7 @@ export async function GET(request: NextRequest) {
       availableSemesters: [1, 2, 3, 4, 5, 6],
       availablePresets: [
         { id: "MCA_SEM3", courseName: "MCA", semester: 3, label: "MCA — Semester 3rd (Autumn 2026 Official)", isOfficial: true },
-        { id: "MIT_SEM3", courseName: "MIT", semester: 3, label: "MIT — Semester 3rd", isOfficial: false },
+        { id: "MIT_SEM3", courseName: "MIT", semester: 3, label: "MIT — Semester 3rd (Autumn 2026 Official)", isOfficial: true },
         { id: "MCA_SEM1", courseName: "MCA / MIT", semester: 1, label: "MCA / MIT — Semester 1st", isOfficial: false },
       ],
       schedule: finalSchedule,
@@ -180,7 +180,7 @@ export async function GET(request: NextRequest) {
       availableSemesters: [1, 2, 3, 4, 5, 6],
       availablePresets: [
         { id: "MCA_SEM3", courseName: "MCA", semester: 3, label: "MCA — Semester 3rd (Autumn 2026 Official)", isOfficial: true },
-        { id: "MIT_SEM3", courseName: "MIT", semester: 3, label: "MIT — Semester 3rd", isOfficial: false },
+        { id: "MIT_SEM3", courseName: "MIT", semester: 3, label: "MIT — Semester 3rd (Autumn 2026 Official)", isOfficial: true },
         { id: "MCA_SEM1", courseName: "MCA / MIT", semester: 1, label: "MCA / MIT — Semester 1st", isOfficial: false },
       ],
       schedule: MCA_SEM3_TIMETABLE,

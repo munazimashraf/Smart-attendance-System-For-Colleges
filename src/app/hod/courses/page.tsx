@@ -592,9 +592,17 @@ export default function CoursesPage() {
                               <div className="space-y-2">
                                 <div className="flex items-start justify-between gap-2">
                                   <div className="min-w-0">
-                                    <h4 className="font-bold text-gray-900 dark:text-white text-sm truncate">
-                                      {s.subject}
-                                    </h4>
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <h4 className="font-bold text-gray-900 dark:text-white text-sm truncate">
+                                        {s.subject}
+                                      </h4>
+                                      {(s.subject.toLowerCase().includes("lab") ||
+                                        s.schedule?.some((slot) => slot.room?.toLowerCase().includes("lab"))) && (
+                                        <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-600 text-white tracking-wider shadow-xs">
+                                          LAB
+                                        </span>
+                                      )}
+                                    </div>
                                     <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
                                       Semester {s.semester} • Section {s.section}
                                     </p>
@@ -630,25 +638,44 @@ export default function CoursesPage() {
                                   </div>
                                   {s.schedule && s.schedule.length > 0 ? (
                                     <div className="space-y-1">
-                                      {s.schedule.map((slot, sidx) => (
-                                        <div
-                                          key={sidx}
-                                          className="text-[11px] text-gray-700 dark:text-gray-300 flex items-center justify-between"
-                                        >
-                                          <span className="font-medium">
-                                            <span className="font-bold text-blue-600 dark:text-blue-400">
-                                              {DAYS_SHORT[slot.dayOfWeek] || `Day ${slot.dayOfWeek}`}:
-                                            </span>{" "}
-                                            {formatTimeOnly(slot.startTime)} - {formatTimeOnly(slot.endTime)}
-                                          </span>
-                                          {slot.room && (
-                                            <span className="inline-flex items-center gap-0.5 text-gray-500 text-[10px]">
-                                              <MapPin className="w-2.5 h-2.5" />
-                                              {slot.room}
+                                      {s.schedule.map((slot, sidx) => {
+                                        const isSlotLab = slot.room?.toLowerCase().includes("lab");
+                                        return (
+                                          <div
+                                            key={sidx}
+                                            className={`text-[11px] flex items-center justify-between rounded px-1.5 py-0.5 ${
+                                              isSlotLab
+                                                ? "bg-emerald-50/80 dark:bg-emerald-950/30 text-emerald-900 dark:text-emerald-200 font-medium"
+                                                : "text-gray-700 dark:text-gray-300"
+                                            }`}
+                                          >
+                                            <span className="font-medium">
+                                              <span
+                                                className={`font-bold ${
+                                                  isSlotLab
+                                                    ? "text-emerald-700 dark:text-emerald-400"
+                                                    : "text-blue-600 dark:text-blue-400"
+                                                }`}
+                                              >
+                                                {DAYS_SHORT[slot.dayOfWeek] || `Day ${slot.dayOfWeek}`}:
+                                              </span>{" "}
+                                              {formatTimeOnly(slot.startTime)} - {formatTimeOnly(slot.endTime)}
                                             </span>
-                                          )}
-                                        </div>
-                                      ))}
+                                            {slot.room && (
+                                              <span
+                                                className={`inline-flex items-center gap-0.5 text-[10px] ${
+                                                  isSlotLab
+                                                    ? "text-emerald-700 dark:text-emerald-400 font-bold"
+                                                    : "text-gray-500"
+                                                }`}
+                                              >
+                                                <MapPin className="w-2.5 h-2.5" />
+                                                {slot.room}
+                                              </span>
+                                            )}
+                                          </div>
+                                        );
+                                      })}
                                     </div>
                                   ) : (
                                     <p className="text-[11px] text-gray-400 italic">No schedule set</p>

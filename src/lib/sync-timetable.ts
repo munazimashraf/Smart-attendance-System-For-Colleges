@@ -3,6 +3,7 @@ import bcrypt from "bcrypt";
 import { timeOnly } from "@/lib/timetable";
 import {
   MCA_SEM3_TIMETABLE,
+  MIT_SEM3_TIMETABLE,
   MCA_SEM1_TIMETABLE,
   CourseTimetable,
 } from "@/lib/timetable-data";
@@ -188,6 +189,15 @@ export async function syncSingleCourseTimetable(
     "6-7": { start: "14:45", end: "16:25" },
   };
 
+  // If specific timetable defines periods, use them directly
+  if (timetable.periods && Array.isArray(timetable.periods)) {
+    for (const p of timetable.periods) {
+      if (p.startTime && p.endTime) {
+        periodTimes[String(p.period)] = { start: p.startTime, end: p.endTime };
+      }
+    }
+  }
+
   let createdSlotsCount = 0;
 
   for (const d of timetable.days) {
@@ -250,14 +260,18 @@ export async function syncAllTimetablesToDatabase() {
   // Sync MCA 3rd Sem (Autumn 2026 Official)
   const resSem3 = await syncSingleCourseTimetable(MCA_SEM3_TIMETABLE, teacherMap);
 
+  // Sync MIT 3rd Sem (Autumn 2026 Official)
+  const resMit3 = await syncSingleCourseTimetable(MIT_SEM3_TIMETABLE, teacherMap, "MIT 3rd Sem");
+
   // Sync MCA / MIT Semester 1st
   const resSem1 = await syncSingleCourseTimetable(MCA_SEM1_TIMETABLE, teacherMap);
 
   return {
     mcaSem3: resSem3,
+    mitSem3: resMit3,
     mcaSem1: resSem1,
-    totalClasses: resSem3.classesCount + resSem1.classesCount,
-    totalSlots: resSem3.slotsCount + resSem1.slotsCount,
+    totalClasses: resSem3.classesCount + resMit3.classesCount + resSem1.classesCount,
+    totalSlots: resSem3.slotsCount + resMit3.slotsCount + resSem1.slotsCount,
   };
 }
 
@@ -265,32 +279,46 @@ export async function syncAllTimetablesToDatabase() {
 export async function allotTimetableToCourse(targetCourseName: string) {
   const teacherMap = await ensureAllTeachersExist();
 
-  // Find semester of targetCourseName
-  const sampleClass = await prisma.class.findFirst({
-    where: { name: targetCourseName },
-    select: { semester: true },
-  });
-
-  const semester = sampleClass?.semester ?? (targetCourseName.includes("1") ? 1 : 3);
-
+  const upper = targetCourseName.toUpperCase();
   let timetable = MCA_SEM3_TIMETABLE;
-  if (semester === 1) {
+
+  if (upper.includes("MIT") && (upper.includes("3") || upper.includes("THIRD"))) {
+    timetable = MIT_SEM3_TIMETABLE;
+  } else if (upper.includes("1") || upper.includes("FIRST")) {
     timetable = MCA_SEM1_TIMETABLE;
+  } else if (upper.includes("MCA") && (upper.includes("3") || upper.includes("THIRD"))) {
+    timetable = MCA_SEM3_TIMETABLE;
+  } else {
+    // Check DB semester
+    const sample = await prisma.class.findFirst({
+      where: { name: targetCourseName },
+      select: { semester: true },
+    });
+    if (sample?.semester === 1) {
+      timetable = MCA_SEM1_TIMETABLE;
+    } else if (upper.includes("MIT")) {
+      timetable = MIT_SEM3_TIMETABLE;
+    }
   }
 
   const res = await syncSingleCourseTimetable(timetable, teacherMap, targetCourseName);
   return {
     courseName: targetCourseName,
-    semester,
     ...res,
   };
 }
 
 export async function ensureMcaSem3ClassesInDatabase() {
   try {
-    // 1. Check existing semester 3 classes
+    // 1. Check existing semester 3 classes for MCA
     const existingSem3 = await prisma.class.findMany({
-      where: { semester: 3 },
+      where: {
+        semester: 3,
+        OR: [
+          { name: { contains: "MCA", mode: "insensitive" } },
+          { name: "MCA 3rd Sem" },
+        ],
+      },
       select: { id: true, name: true, subject: true },
     });
 
@@ -316,5 +344,42 @@ export async function ensureMcaSem3ClassesInDatabase() {
     }
   } catch (err) {
     console.warn("ensureMcaSem3ClassesInDatabase error:", err);
+  }
+}
+
+export async function ensureMitSem3ClassesInDatabase() {
+  try {
+    // 1. Check existing semester 3 classes for MIT
+    const existingMit = await prisma.class.findMany({
+      where: {
+        semester: 3,
+        OR: [
+          { name: { contains: "MIT", mode: "insensitive" } },
+          { name: "MIT 3rd Sem" },
+        ],
+      },
+      select: { id: true, name: true, subject: true },
+    });
+
+    const existingCourseName = existingMit.length > 0 ? existingMit[0].name : "MIT 3rd Sem";
+
+    const existingClassIds = existingMit.map((c) => c.id);
+    let slotsCount = 0;
+    if (existingClassIds.length > 0) {
+      slotsCount = await prisma.timetable.count({
+        where: {
+          classId: { in: existingClassIds },
+          isActive: true,
+        },
+      });
+    }
+
+    // If fewer than 6 subjects OR fewer than 10 timetable slots, allot them now
+    if (existingMit.length < 6 || slotsCount < 10) {
+      const teacherMap = await ensureAllTeachersExist();
+      await syncSingleCourseTimetable(MIT_SEM3_TIMETABLE, teacherMap, existingCourseName);
+    }
+  } catch (err) {
+    console.warn("ensureMitSem3ClassesInDatabase error:", err);
   }
 }

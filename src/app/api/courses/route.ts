@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { timeOnly } from "@/lib/timetable";
-import { ensureMcaSem3ClassesInDatabase } from "@/lib/sync-timetable";
+import {
+  ensureMcaSem3ClassesInDatabase,
+  ensureMitSem3ClassesInDatabase,
+} from "@/lib/sync-timetable";
 
 export const dynamic = "force-dynamic";
 
@@ -13,11 +16,12 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Auto-ensure MCA 3rd Sem classes and assigned faculty exist in database
+    // Auto-ensure MCA 3rd Sem & MIT 3rd Sem classes and assigned faculty exist in database
     try {
       await ensureMcaSem3ClassesInDatabase();
+      await ensureMitSem3ClassesInDatabase();
     } catch (syncErr) {
-      console.warn("Could not auto-sync MCA 3rd sem classes:", syncErr);
+      console.warn("Could not auto-sync sem 3 classes:", syncErr);
     }
 
     const classes = await prisma.class.findMany({

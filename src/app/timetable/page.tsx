@@ -261,6 +261,11 @@ export default function TimetablePage() {
               }`}
             >
               <span>MIT (Semester 3rd)</span>
+              <span className={`text-[9px] px-1.5 py-0.2 rounded font-black ${
+                isMitSem3 ? "bg-white/20 text-white" : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+              }`}>
+                Autumn 2026
+              </span>
             </button>
 
             <button
@@ -401,7 +406,11 @@ export default function TimetablePage() {
               return (
                 <div
                   key={idx}
-                  className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-xs space-y-2.5"
+                  className={`p-4 rounded-2xl border transition space-y-2.5 ${
+                    slot.isLab
+                      ? "bg-emerald-50/50 dark:bg-emerald-950/30 border-l-4 border-l-emerald-500 border-emerald-200 dark:border-emerald-800/80 shadow-sm"
+                      : "bg-white dark:bg-slate-900 border-gray-200 dark:border-gray-800 shadow-xs"
+                  }`}
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider">
@@ -427,7 +436,7 @@ export default function TimetablePage() {
                     </div>
 
                     {slot.isLab && (
-                      <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 uppercase tracking-wider flex items-center gap-1 flex-shrink-0">
+                      <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-600 text-white uppercase tracking-wider flex items-center gap-1 flex-shrink-0 shadow-sm">
                         <FlaskConical className="w-3 h-3" />
                         LAB
                       </span>
@@ -437,8 +446,8 @@ export default function TimetablePage() {
                   {slot.room && (
                     <div className="pt-2 border-t border-gray-100 dark:border-gray-800/60 flex items-center justify-between text-xs">
                       <span className="text-gray-400 text-[11px]">Classroom / Lab:</span>
-                      <span className="font-semibold text-gray-800 dark:text-gray-200 flex items-center gap-1">
-                        <MapPin className="w-3.5 h-3.5 text-red-500" />
+                      <span className={`font-semibold flex items-center gap-1 ${slot.isLab ? "text-emerald-700 dark:text-emerald-400 font-bold" : "text-gray-800 dark:text-gray-200"}`}>
+                        <MapPin className={`w-3.5 h-3.5 ${slot.isLab ? "text-emerald-600" : "text-red-500"}`} />
                         {slot.room}
                       </span>
                     </div>
@@ -521,12 +530,12 @@ export default function TimetablePage() {
                     <td className="py-4 px-3 font-extrabold text-gray-800 dark:text-gray-200 text-center border-r border-gray-200 dark:border-gray-800 bg-slate-100/60 dark:bg-slate-800/40">
                       Mon
                     </td>
-                    <td colSpan={2} className="p-3 border-r border-gray-200 dark:border-gray-800 align-top bg-emerald-50/40 dark:bg-emerald-950/20">
+                    <td colSpan={2} className="p-3 border-r border-gray-200 dark:border-gray-800 align-top bg-emerald-50 dark:bg-emerald-950/30 border-l-4 border-l-emerald-500 shadow-sm">
                       <div className="flex items-center gap-1.5 mb-1">
-                        <span className="px-2 py-0.5 rounded text-[9px] font-black bg-emerald-600 text-white">LAB</span>
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-600 text-white tracking-wider shadow-sm">LAB</span>
                         <span className="font-bold text-gray-900 dark:text-white">Full Stack Development</span>
                       </div>
-                      <p className="text-[11px] text-gray-500">Dr Farooq Ayoub · <span className="font-semibold text-gray-700 dark:text-gray-300">Lab 1, DoCS</span></p>
+                      <p className="text-[11px] text-gray-500">Dr Farooq Ayoub · <span className="font-semibold text-emerald-700 dark:text-emerald-400">Lab 1, DoCS</span></p>
                     </td>
                     <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Open Source Technologies</p>
@@ -562,12 +571,12 @@ export default function TimetablePage() {
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Data Communication &amp; Networks</p>
                       <p className="text-[11px] text-gray-500 mt-1">Prof. Rumaan Bashir · <span className="font-semibold text-gray-700 dark:text-gray-300">DoCS Lab1</span></p>
                     </td>
-                    <td colSpan={2} className="p-3 border-r border-gray-200 dark:border-gray-800 align-top bg-emerald-50/40 dark:bg-emerald-950/20">
+                    <td colSpan={2} className="p-3 border-r border-gray-200 dark:border-gray-800 align-top bg-emerald-50 dark:bg-emerald-950/30 border-l-4 border-l-emerald-500 shadow-sm">
                       <div className="flex items-center gap-1.5 mb-1">
-                        <span className="px-2 py-0.5 rounded text-[9px] font-black bg-emerald-600 text-white">LAB</span>
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-600 text-white tracking-wider shadow-sm">LAB</span>
                         <span className="font-bold text-gray-900 dark:text-white">Machine Learning</span>
                       </div>
-                      <p className="text-[11px] text-gray-500">Dr Nawaz Ali Lone · <span className="font-semibold text-gray-700 dark:text-gray-300">DoCS Lab1</span></p>
+                      <p className="text-[11px] text-gray-500">Dr Nawaz Ali Lone · <span className="font-semibold text-emerald-700 dark:text-emerald-400">DoCS Lab1</span></p>
                     </td>
                     <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Computer Fundamentals</p>
@@ -599,12 +608,12 @@ export default function TimetablePage() {
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Machine Learning</p>
                       <p className="text-[11px] text-gray-500 mt-1">Dr Nawaz Ali Lone · <span className="font-semibold text-gray-700 dark:text-gray-300">DoCS Lab1</span></p>
                     </td>
-                    <td colSpan={2} className="p-3 border-r border-gray-200 dark:border-gray-800 align-top bg-emerald-50/40 dark:bg-emerald-950/20">
+                    <td colSpan={2} className="p-3 border-r border-gray-200 dark:border-gray-800 align-top bg-emerald-50 dark:bg-emerald-950/30 border-l-4 border-l-emerald-500 shadow-sm">
                       <div className="flex items-center gap-1.5 mb-1">
-                        <span className="px-2 py-0.5 rounded text-[9px] font-black bg-emerald-600 text-white">LAB</span>
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-600 text-white tracking-wider shadow-sm">LAB</span>
                         <span className="font-bold text-gray-900 dark:text-white">Open Source Technologies</span>
                       </div>
-                      <p className="text-[11px] text-gray-500">Dr Naira Shah · <span className="font-semibold text-gray-700 dark:text-gray-300">DoCS Lab1</span></p>
+                      <p className="text-[11px] text-gray-500">Dr Naira Shah · <span className="font-semibold text-emerald-700 dark:text-emerald-400">DoCS Lab1</span></p>
                     </td>
                     <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Computer Fundamentals</p>
@@ -643,12 +652,12 @@ export default function TimetablePage() {
                     <td className="py-4 px-3 font-extrabold text-gray-800 dark:text-gray-200 text-center border-r border-gray-200 dark:border-gray-800 bg-slate-100/60 dark:bg-slate-800/40">
                       Thu
                     </td>
-                    <td colSpan={2} className="p-3 border-r border-gray-200 dark:border-gray-800 align-top bg-emerald-50/40 dark:bg-emerald-950/20">
+                    <td colSpan={2} className="p-3 border-r border-gray-200 dark:border-gray-800 align-top bg-emerald-50 dark:bg-emerald-950/30 border-l-4 border-l-emerald-500 shadow-sm">
                       <div className="flex items-center gap-1.5 mb-1">
-                        <span className="px-2 py-0.5 rounded text-[9px] font-black bg-emerald-600 text-white">LAB</span>
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-600 text-white tracking-wider shadow-sm">LAB</span>
                         <span className="font-bold text-gray-900 dark:text-white">Machine Learning</span>
                       </div>
-                      <p className="text-[11px] text-gray-500">Dr Nawaz Ali Lone · <span className="font-semibold text-gray-700 dark:text-gray-300">Lab 1, DoCS</span></p>
+                      <p className="text-[11px] text-gray-500">Dr Nawaz Ali Lone · <span className="font-semibold text-emerald-700 dark:text-emerald-400">Lab 1, DoCS</span></p>
                     </td>
                     <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Data Communication &amp; Networks</p>
@@ -680,12 +689,12 @@ export default function TimetablePage() {
                     <td className="py-4 px-3 font-extrabold text-gray-800 dark:text-gray-200 text-center border-r border-gray-200 dark:border-gray-800 bg-slate-100/60 dark:bg-slate-800/40">
                       Fri
                     </td>
-                    <td colSpan={2} className="p-3 border-r border-gray-200 dark:border-gray-800 align-top bg-emerald-50/40 dark:bg-emerald-950/20">
+                    <td colSpan={2} className="p-3 border-r border-gray-200 dark:border-gray-800 align-top bg-emerald-50 dark:bg-emerald-950/30 border-l-4 border-l-emerald-500 shadow-sm">
                       <div className="flex items-center gap-1.5 mb-1">
-                        <span className="px-2 py-0.5 rounded text-[9px] font-black bg-emerald-600 text-white">LAB</span>
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-600 text-white tracking-wider shadow-sm">LAB</span>
                         <span className="font-bold text-gray-900 dark:text-white">Full Stack Development</span>
                       </div>
-                      <p className="text-[11px] text-gray-500">Dr Farooq Ayoub · <span className="font-semibold text-gray-700 dark:text-gray-300">Lab 1, DoCS</span></p>
+                      <p className="text-[11px] text-gray-500">Dr Farooq Ayoub · <span className="font-semibold text-emerald-700 dark:text-emerald-400">Lab 1, DoCS</span></p>
                     </td>
                     <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Data Communication &amp; Networks</p>
@@ -715,7 +724,7 @@ export default function TimetablePage() {
               </table>
             ) : isMitSem3 ? (
               // -------------------------------------------------------------
-              // MIT SEMESTER 3RD TABLE
+              // MIT SEMESTER 3RD TABLE (Autumn 2026 Official Layout)
               // -------------------------------------------------------------
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
@@ -723,52 +732,49 @@ export default function TimetablePage() {
                     <th className="py-4 px-3 font-extrabold uppercase text-[11px] border-r border-slate-800 w-20">
                       DAY /<br />PERIOD
                     </th>
-                    <th className="py-4 px-3 font-bold border-r border-slate-800">
-                      PERIOD 1
-                      <span className="block text-[10px] font-normal text-blue-200 mt-0.5">
-                        9:40 AM–10:30 AM
-                      </span>
-                    </th>
-                    <th className="py-4 px-3 font-bold border-r border-slate-800">
-                      PERIOD 2
-                      <span className="block text-[10px] font-normal text-blue-200 mt-0.5">
-                        10:30 AM–11:20 AM
+                    <th colSpan={2} className="py-4 px-3 font-bold border-r border-slate-800 bg-emerald-950/60 text-emerald-200">
+                      <div className="flex items-center justify-center gap-1.5">
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-600 text-white tracking-wider shadow-sm">LAB</span>
+                        <span>PERIOD 1 &amp; 2 (LAB)</span>
+                      </div>
+                      <span className="block text-[10px] font-normal text-emerald-300 mt-0.5">
+                        9:10 AM–11:10 AM
                       </span>
                     </th>
                     <th className="py-4 px-3 font-bold border-r border-slate-800">
                       PERIOD 3
                       <span className="block text-[10px] font-normal text-blue-200 mt-0.5">
-                        11:20 AM–12:10 PM
+                        11:10 AM–12:10 PM
                       </span>
                     </th>
                     <th className="py-4 px-3 font-bold border-r border-slate-800">
                       PERIOD 4
                       <span className="block text-[10px] font-normal text-blue-200 mt-0.5">
-                        12:10 PM–1:00 PM
+                        12:10 PM–1:10 PM
                       </span>
                     </th>
                     <th className="py-4 px-3 font-bold bg-amber-600 text-white border-r border-amber-700 w-24">
                       LUNCH
                       <span className="block text-[10px] font-normal text-amber-100 mt-0.5">
-                        1:00 PM–1:55 PM
+                        1:10 PM–1:55 PM
                       </span>
                     </th>
                     <th className="py-4 px-3 font-bold border-r border-slate-800">
                       PERIOD 5
                       <span className="block text-[10px] font-normal text-blue-200 mt-0.5">
-                        1:55 PM–2:45 PM
+                        1:55 PM–2:55 PM
                       </span>
                     </th>
                     <th className="py-4 px-3 font-bold border-r border-slate-800">
                       PERIOD 6
                       <span className="block text-[10px] font-normal text-blue-200 mt-0.5">
-                        2:45 PM–3:35 PM
+                        2:55 PM–3:55 PM
                       </span>
                     </th>
                     <th className="py-4 px-3 font-bold">
                       PERIOD 7
                       <span className="block text-[10px] font-normal text-blue-200 mt-0.5">
-                        3:35 PM–4:25 PM
+                        3:55 PM–4:55 PM
                       </span>
                     </th>
                   </tr>
@@ -783,8 +789,7 @@ export default function TimetablePage() {
                     const p5 = d.slots.find((s) => s.period === 5);
                     const p6 = d.slots.find((s) => s.period === 6);
                     const p7 = d.slots.find((s) => s.period === 7);
-                    const lab12 = d.slots.find((s) => s.period === "1-2");
-                    const lab23 = d.slots.find((s) => s.period === "2-3");
+                    const lab12 = d.slots.find((s) => s.period === "1-2" || s.isLab);
 
                     return (
                       <tr
@@ -796,52 +801,48 @@ export default function TimetablePage() {
                         </td>
 
                         {lab12 ? (
-                          <td colSpan={2} className="p-3 border-r border-gray-200 dark:border-gray-800 align-top bg-emerald-50/40 dark:bg-emerald-950/20">
+                          <td colSpan={2} className="p-3 border-r border-gray-200 dark:border-gray-800 align-top bg-emerald-50 dark:bg-emerald-950/30 border-l-4 border-l-emerald-500 shadow-sm">
                             <div className="flex items-center gap-1.5 mb-1">
-                              <span className="px-2 py-0.5 rounded text-[9px] font-black bg-emerald-600 text-white">LAB</span>
+                              <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-600 text-white tracking-wider shadow-sm">LAB</span>
                               <span className="font-bold text-gray-900 dark:text-white">{lab12.subject}</span>
                             </div>
                             {lab12.teacher && (
-                              <p className="text-[11px] text-gray-500">{lab12.teacher} • <span className="font-semibold text-gray-700 dark:text-gray-300">{lab12.room}</span></p>
+                              <p className="text-[11px] text-gray-500">{lab12.teacher} • <span className="font-semibold text-emerald-700 dark:text-emerald-400">{lab12.room}</span></p>
                             )}
                           </td>
                         ) : (
                           <>
                             <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
-                              <p className="font-bold text-gray-900 dark:text-white leading-tight">{p1?.subject}</p>
+                              <p className="font-bold text-gray-900 dark:text-white leading-tight">{p1?.subject || "-"}</p>
                               {p1?.teacher && <p className="text-[11px] text-gray-500 mt-1">{p1.teacher} • <span className="font-semibold">{p1.room}</span></p>}
                             </td>
-                            {lab23 ? null : (
-                              <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
-                                <p className="font-bold text-gray-900 dark:text-white leading-tight">{p2?.subject}</p>
-                                {p2?.teacher && <p className="text-[11px] text-gray-500 mt-1">{p2.teacher} • <span className="font-semibold">{p2.room}</span></p>}
-                              </td>
-                            )}
+                            <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
+                              <p className="font-bold text-gray-900 dark:text-white leading-tight">{p2?.subject || "-"}</p>
+                              {p2?.teacher && <p className="text-[11px] text-gray-500 mt-1">{p2.teacher} • <span className="font-semibold">{p2.room}</span></p>}
+                            </td>
                           </>
                         )}
 
-                        {lab23 && (
-                          <td colSpan={2} className="p-3 border-r border-gray-200 dark:border-gray-800 align-top bg-emerald-50/40 dark:bg-emerald-950/20">
-                            <div className="flex items-center gap-1.5 mb-1">
-                              <span className="px-2 py-0.5 rounded text-[9px] font-black bg-emerald-600 text-white">LAB</span>
-                              <span className="font-bold text-gray-900 dark:text-white">{lab23.subject}</span>
-                            </div>
-                            {lab23.teacher && (
-                              <p className="text-[11px] text-gray-500">{lab23.teacher} • <span className="font-semibold text-gray-700 dark:text-gray-300">{lab23.room}</span></p>
-                            )}
-                          </td>
-                        )}
-
-                        {!lab23 && (
-                          <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
-                            <p className="font-bold text-gray-900 dark:text-white leading-tight">{p3?.subject}</p>
-                            {p3?.teacher && <p className="text-[11px] text-gray-500 mt-1">{p3.teacher} • <span className="font-semibold">{p3.room}</span></p>}
-                          </td>
-                        )}
+                        <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
+                          {p3 ? (
+                            <>
+                              <p className="font-bold text-gray-900 dark:text-white leading-tight">{p3.subject}</p>
+                              {p3.teacher && <p className="text-[11px] text-gray-500 mt-1">{p3.teacher} • <span className="font-semibold text-gray-700 dark:text-gray-300">{p3.room}</span></p>}
+                            </>
+                          ) : (
+                            <span className="text-gray-300 dark:text-gray-600 font-light">-</span>
+                          )}
+                        </td>
 
                         <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
-                          <p className="font-bold text-gray-900 dark:text-white leading-tight">{p4?.subject}</p>
-                          {p4?.teacher && <p className="text-[11px] text-gray-500 mt-1">{p4.teacher} • <span className="font-semibold">{p4.room}</span></p>}
+                          {p4 ? (
+                            <>
+                              <p className="font-bold text-gray-900 dark:text-white leading-tight">{p4.subject}</p>
+                              {p4.teacher && <p className="text-[11px] text-gray-500 mt-1">{p4.teacher} • <span className="font-semibold text-gray-700 dark:text-gray-300">{p4.room}</span></p>}
+                            </>
+                          ) : (
+                            <span className="text-gray-300 dark:text-gray-600 font-light">-</span>
+                          )}
                         </td>
 
                         <td className="p-3 text-center border-r border-amber-200 dark:border-amber-900/40 bg-amber-50/70 dark:bg-amber-950/20 font-bold text-amber-700 dark:text-amber-400">
@@ -849,18 +850,36 @@ export default function TimetablePage() {
                         </td>
 
                         <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
-                          <p className="font-bold text-gray-900 dark:text-white leading-tight">{p5?.subject}</p>
-                          {p5?.teacher && <p className="text-[11px] text-gray-500 mt-1">{p5.teacher} • <span className="font-semibold">{p5.room}</span></p>}
+                          {p5 ? (
+                            <>
+                              <p className="font-bold text-gray-900 dark:text-white leading-tight">{p5.subject}</p>
+                              {p5.teacher && <p className="text-[11px] text-gray-500 mt-1">{p5.teacher} • <span className="font-semibold text-gray-700 dark:text-gray-300">{p5.room}</span></p>}
+                            </>
+                          ) : (
+                            <span className="text-gray-300 dark:text-gray-600 font-light">-</span>
+                          )}
                         </td>
 
                         <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
-                          <p className="font-bold text-gray-900 dark:text-white leading-tight">{p6?.subject}</p>
-                          {p6?.teacher && <p className="text-[11px] text-gray-500 mt-1">{p6.teacher} • <span className="font-semibold">{p6.room}</span></p>}
+                          {p6 ? (
+                            <>
+                              <p className="font-bold text-gray-900 dark:text-white leading-tight">{p6.subject}</p>
+                              {p6.teacher && <p className="text-[11px] text-gray-500 mt-1">{p6.teacher} • <span className="font-semibold text-gray-700 dark:text-gray-300">{p6.room}</span></p>}
+                            </>
+                          ) : (
+                            <span className="text-gray-300 dark:text-gray-600 font-light">-</span>
+                          )}
                         </td>
 
                         <td className="p-3 align-top">
-                          <p className="font-bold text-gray-900 dark:text-white leading-tight">{p7?.subject}</p>
-                          {p7?.teacher && <p className="text-[11px] text-gray-500 mt-1">{p7.teacher} • <span className="font-semibold">{p7.room}</span></p>}
+                          {p7 ? (
+                            <>
+                              <p className="font-bold text-gray-900 dark:text-white leading-tight">{p7.subject}</p>
+                              {p7.teacher && <p className="text-[11px] text-gray-500 mt-1">{p7.teacher} • <span className="font-semibold text-gray-700 dark:text-gray-300">{p7.room}</span></p>}
+                            </>
+                          ) : (
+                            <span className="text-gray-300 dark:text-gray-600 font-light">-</span>
+                          )}
                         </td>
                       </tr>
                     );
