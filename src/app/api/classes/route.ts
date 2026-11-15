@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { timeOnly } from "@/lib/timetable";
+import { syncStudentCourseEnrollments } from "@/lib/sync-timetable";
 
 export const dynamic = "force-dynamic";
 
@@ -34,9 +35,15 @@ export async function GET(request: NextRequest) {
     if (!all) {
       if (userRole === "TEACHER") {
         where.teacherId = userId;
+        try {
+          await syncStudentCourseEnrollments();
+        } catch (_syncErr) {}
       } else if (userRole === "HOD" && !department) {
         where.department = userDepartment;
       } else if (userRole === "STUDENT" && !studentId) {
+        try {
+          await syncStudentCourseEnrollments(userId);
+        } catch (_syncErr) {}
         where.studentClasses = { some: { studentId: userId } };
       }
     }

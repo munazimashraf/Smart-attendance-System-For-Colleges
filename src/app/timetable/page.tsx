@@ -42,6 +42,8 @@ export default function TimetablePage() {
   const { data: session } = useSession();
   const [selectedCourse, setSelectedCourse] = useState<string>("MCA");
   const [selectedSemester, setSelectedSemester] = useState<number>(3);
+  const [userEnrolledCourse, setUserEnrolledCourse] = useState<string | null>(null);
+  const [userEnrolledSemester, setUserEnrolledSemester] = useState<number | null>(null);
   const [coursesList, setCoursesList] = useState<string[]>(["MCA", "MIT", "MCA / MIT"]);
   const [scheduleData, setScheduleData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -61,8 +63,31 @@ export default function TimetablePage() {
   const canSync = userRole === "ADMIN" || userRole === "HOD" || userRole === "TEACHER";
 
   useEffect(() => {
-    fetchTimetable(selectedCourse, selectedSemester);
-  }, [selectedCourse, selectedSemester]);
+    const init = async () => {
+      try {
+        setLoading(true);
+        const res = await axios.get("/api/timetable");
+        if (res.data) {
+          const defaultCourse = res.data.userEnrolledCourse || res.data.selectedCourse || "MCA";
+          const defaultSemester = res.data.userEnrolledSemester || res.data.selectedSemester || 3;
+          setSelectedCourse(defaultCourse);
+          setSelectedSemester(defaultSemester);
+          setUserEnrolledCourse(res.data.userEnrolledCourse || null);
+          setUserEnrolledSemester(res.data.userEnrolledSemester || null);
+          setScheduleData(res.data.schedule);
+          if (res.data.coursesList && Array.isArray(res.data.coursesList)) {
+            setCoursesList(res.data.coursesList);
+          }
+        }
+      } catch (err: any) {
+        console.error("Failed to load initial timetable:", err);
+        toast.error("Failed to load timetable");
+      } finally {
+        setLoading(false);
+      }
+    };
+    init();
+  }, []);
 
   const fetchTimetable = async (course: string, semester: number) => {
     try {
@@ -78,6 +103,16 @@ export default function TimetablePage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleCourseChange = (newCourse: string) => {
+    setSelectedCourse(newCourse);
+    fetchTimetable(newCourse, selectedSemester);
+  };
+
+  const handleSemesterChange = (newSemester: number) => {
+    setSelectedSemester(newSemester);
+    fetchTimetable(selectedCourse, newSemester);
   };
 
   const handleSyncToDatabase = async () => {
@@ -97,6 +132,7 @@ export default function TimetablePage() {
   const handleSelectPreset = (course: string, semester: number) => {
     setSelectedCourse(course);
     setSelectedSemester(semester);
+    fetchTimetable(course, semester);
   };
 
   const days: DaySchedule[] = scheduleData?.days || [];
@@ -193,7 +229,7 @@ export default function TimetablePage() {
                 <div className="relative">
                   <select
                     value={selectedCourse}
-                    onChange={(e) => setSelectedCourse(e.target.value)}
+                    onChange={(e) => handleCourseChange(e.target.value)}
                     className="w-full appearance-none bg-slate-50 dark:bg-slate-800 border border-gray-300 dark:border-gray-700 rounded-xl px-3.5 py-2 text-xs font-bold text-gray-900 dark:text-white pr-8 focus:outline-none focus:ring-2 focus:ring-blue-500 transition cursor-pointer"
                   >
                     {coursesList.map((c) => (
@@ -214,7 +250,7 @@ export default function TimetablePage() {
                 <div className="relative">
                   <select
                     value={selectedSemester}
-                    onChange={(e) => setSelectedSemester(Number(e.target.value))}
+                    onChange={(e) => handleSemesterChange(Number(e.target.value))}
                     className="w-full appearance-none bg-slate-50 dark:bg-slate-800 border border-gray-300 dark:border-gray-700 rounded-xl px-3.5 py-2 text-xs font-bold text-gray-900 dark:text-white pr-8 focus:outline-none focus:ring-2 focus:ring-blue-500 transition cursor-pointer"
                   >
                     <option value={1}>Semester 1st</option>
@@ -229,6 +265,26 @@ export default function TimetablePage() {
               </div>
             </div>
           </div>
+
+          {/* Enrolled Course Banner for Students */}
+          {userEnrolledCourse && (
+            <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-950/40 dark:to-teal-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="text-base">🎓</span>
+                <span>
+                  You are enrolled in <strong>{userEnrolledCourse}</strong> (Semester {userEnrolledSemester}).
+                </span>
+              </div>
+              {(selectedCourse !== userEnrolledCourse || selectedSemester !== userEnrolledSemester) && (
+                <button
+                  onClick={() => handleSelectPreset(userEnrolledCourse, userEnrolledSemester || 3)}
+                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition shadow-xs cursor-pointer shrink-0"
+                >
+                  Switch to My Timetable
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Quick Departmental Shortcut Pills */}
           <div className="pt-3 border-t border-gray-100 dark:border-gray-800 flex flex-wrap items-center gap-2">

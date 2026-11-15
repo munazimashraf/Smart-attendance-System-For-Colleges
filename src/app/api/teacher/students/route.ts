@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
+import { syncStudentCourseEnrollments } from "@/lib/sync-timetable";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(_request: NextRequest) {
+export async function GET(request: NextRequest) {
   try {
     const session = await auth();
     const user = session?.user as any;
@@ -15,6 +16,14 @@ export async function GET(_request: NextRequest) {
 
     const userId = user.id;
 
+    // Auto-sync students with classes matching their registered course
+    try {
+      await syncStudentCourseEnrollments();
+    } catch (_syncErr) {}
+
+    const { searchParams } = new URL(request.url);
+    const filterClassId = searchParams.get("classId");
+
     // 1. Find classes assigned to this teacher
     const teacherClasses = await prisma.class.findMany({
       where: { teacherId: userId },
@@ -24,10 +33,14 @@ export async function GET(_request: NextRequest) {
         subject: true,
         section: true,
         department: true,
+        semester: true,
       },
+      orderBy: [{ name: "asc" }, { subject: "asc" }],
     });
 
-    const classIds = teacherClasses.map((c) => c.id);
+    const classIds = filterClassId
+      ? [filterClassId]
+      : teacherClasses.map((c) => c.id);
 
     let studentRecords: any[] = [];
 
@@ -50,6 +63,7 @@ export async function GET(_request: NextRequest) {
               semester: true,
               avatar: true,
               phone: true,
+              subject: true,
             },
           },
           class: {
@@ -58,9 +72,14 @@ export async function GET(_request: NextRequest) {
               name: true,
               subject: true,
               section: true,
+              semester: true,
             },
           },
         },
+        orderBy: [
+          { student: { registrationNumber: "asc" } },
+          { student: { firstName: "asc" } },
+        ],
       });
 
       // Deduplicate students while collecting all classes they attend with this teacher
@@ -76,6 +95,7 @@ export async function GET(_request: NextRequest) {
             rollNumber: e.student.registrationNumber || "Not Set",
             department: e.student.department,
             semester: e.student.semester,
+            courseName: e.student.subject || e.class.name,
             avatar: e.student.avatar,
             phone: e.student.phone,
             classes: [e.class],
@@ -109,6 +129,7 @@ export async function GET(_request: NextRequest) {
           semester: true,
           avatar: true,
           phone: true,
+          subject: true,
           studentClasses: {
             select: {
               class: {
@@ -117,6 +138,7 @@ export async function GET(_request: NextRequest) {
                   name: true,
                   subject: true,
                   section: true,
+                  semester: true,
                 },
               },
             },
@@ -134,6 +156,7 @@ export async function GET(_request: NextRequest) {
         rollNumber: s.registrationNumber || "Not Set",
         department: s.department,
         semester: s.semester,
+        courseName: s.subject || "Not Set",
         avatar: s.avatar,
         phone: s.phone,
         classes: s.studentClasses.map((sc) => sc.class),
@@ -144,11 +167,34 @@ export async function GET(_request: NextRequest) {
       students: studentRecords,
       totalCount: studentRecords.length,
       classesTaughtCount: teacherClasses.length,
+      classes: teacherClasses,
     });
   } catch (error: any) {
     console.error("Teacher students fetch error:", error);
     return NextResponse.json(
       { error: "Failed to fetch student list" },
+      { status: 500 }
+    );
+  }
+}
+
+// POST endpoint to force sync student enrollments
+export async function POST(_request: NextRequest) {
+  try {
+    const session = await auth();
+    if (!session?.user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const result = await syncStudentCourseEnrollments();
+    return NextResponse.json({
+      success: true,
+      message: `Student enrollments synced! (${result.enrollmentsCreatedCount} new class enrollments mapped across ${result.syncedStudentsCount} students)`,
+      ...result,
+    });
+  } catch (error: any) {
+    return NextResponse.json(
+      { error: "Failed to sync enrollments", detail: error?.message },
       { status: 500 }
     );
   }

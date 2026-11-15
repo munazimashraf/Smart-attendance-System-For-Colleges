@@ -19,6 +19,67 @@ export async function GET(request: NextRequest) {
     const semesterParam = searchParams.get("semester");
     const courseIdParam = searchParams.get("courseId");
 
+    // Detect session user & role
+    const session = await auth();
+    const currentUser = session?.user as any;
+    let userEnrolledCourse: string | null = null;
+    let userEnrolledSemester: number | null = null;
+
+    if (currentUser?.id) {
+      try {
+        const dbUser = await prisma.user.findUnique({
+          where: { id: currentUser.id },
+          select: {
+            id: true,
+            role: true,
+            subject: true,
+            department: true,
+            studentClasses: {
+              include: {
+                class: {
+                  select: {
+                    name: true,
+                    semester: true,
+                  },
+                },
+              },
+              take: 5,
+            },
+          },
+        });
+
+        if (dbUser) {
+          if (dbUser.studentClasses && dbUser.studentClasses.length > 0) {
+            const firstClass = dbUser.studentClasses[0].class;
+            userEnrolledCourse = firstClass.name;
+            userEnrolledSemester = firstClass.semester || 1;
+          }
+
+          if (!userEnrolledCourse && dbUser.subject) {
+            const sub = dbUser.subject.toLowerCase();
+            if (sub.includes("mit")) {
+              userEnrolledCourse = "MIT";
+              userEnrolledSemester = sub.includes("1") ? 1 : 3;
+            } else if (sub.includes("mca")) {
+              userEnrolledCourse = sub.includes("1") ? "MCA / MIT" : "MCA";
+              userEnrolledSemester = sub.includes("1") ? 1 : 3;
+            }
+          }
+
+          // Normalize course name
+          if (userEnrolledCourse === "MCA 3rd Sem") {
+            userEnrolledCourse = "MCA";
+            userEnrolledSemester = 3;
+          } else if (userEnrolledCourse === "MIT 3rd Sem") {
+            userEnrolledCourse = "MIT";
+            userEnrolledSemester = 3;
+          }
+        }
+      } catch (_userErr) {
+        // Non-fatal
+      }
+    }
+
     // 1. Fetch all distinct courses from database
     let dbClasses: any[] = [];
     try {
@@ -46,8 +107,8 @@ export async function GET(request: NextRequest) {
     const coursesList = Array.from(courseNamesSet);
 
     // 2. Resolve selected course and semester
-    let selectedCourse = "MCA";
-    let selectedSemester = 3;
+    let selectedCourse = userEnrolledCourse || "MCA";
+    let selectedSemester = userEnrolledSemester || 3;
 
     if (courseIdParam) {
       if (courseIdParam === "MCA_SEM3") {
@@ -161,6 +222,8 @@ export async function GET(request: NextRequest) {
       activeCourseId: finalSchedule.id,
       selectedCourse,
       selectedSemester,
+      userEnrolledCourse,
+      userEnrolledSemester,
       coursesList,
       availableSemesters: [1, 2, 3, 4, 5, 6],
       availablePresets: [
@@ -176,6 +239,8 @@ export async function GET(request: NextRequest) {
       activeCourseId: MCA_SEM3_TIMETABLE.id,
       selectedCourse: "MCA",
       selectedSemester: 3,
+      userEnrolledCourse: null,
+      userEnrolledSemester: null,
       coursesList: ["MCA", "MIT", "MCA / MIT"],
       availableSemesters: [1, 2, 3, 4, 5, 6],
       availablePresets: [

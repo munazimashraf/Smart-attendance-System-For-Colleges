@@ -383,3 +383,123 @@ export async function ensureMitSem3ClassesInDatabase() {
     console.warn("ensureMitSem3ClassesInDatabase error:", err);
   }
 }
+
+// Automatically sync student course enrollments to teacher classes
+export async function syncStudentCourseEnrollments(studentId?: string) {
+  try {
+    const whereClause: any = { role: "STUDENT", isActive: true };
+    if (studentId) {
+      whereClause.id = studentId;
+    }
+
+    const students = await prisma.user.findMany({
+      where: whereClause,
+      select: {
+        id: true,
+        subject: true, // Holds course selection, e.g. "MCA", "MCA 3rd Sem", "MIT", "MIT 3rd Sem", "MCA / MIT"
+        semester: true,
+        department: true,
+        studentClasses: {
+          select: { classId: true },
+        },
+      },
+    });
+
+    if (students.length === 0) return { syncedStudentsCount: 0, enrollmentsCreatedCount: 0 };
+
+    const allClasses = await prisma.class.findMany({
+      select: {
+        id: true,
+        name: true,
+        semester: true,
+        subject: true,
+        department: true,
+        teacherId: true,
+      },
+    });
+
+    if (allClasses.length === 0) return { syncedStudentsCount: 0, enrollmentsCreatedCount: 0 };
+
+    let createdCount = 0;
+
+    for (const student of students) {
+      const existingClassIds = new Set(student.studentClasses.map((sc) => sc.classId));
+      const registeredCourse = (student.subject || "").trim().toLowerCase();
+      const sem = student.semester || (registeredCourse.includes("1") ? 1 : 3);
+
+      // Match classes for this student
+      const matchingClasses = allClasses.filter((c) => {
+        const cName = c.name.toLowerCase();
+
+        // 1. Exact or loose course name match
+        if (registeredCourse) {
+          if (cName === registeredCourse) return true;
+
+          // MIT 3rd Sem check
+          if (
+            (registeredCourse.includes("mit") || registeredCourse === "mit") &&
+            !registeredCourse.includes("mca")
+          ) {
+            if (cName.includes("mit") && !cName.includes("mca") && c.semester === sem) {
+              return true;
+            }
+          }
+
+          // MCA 3rd Sem check
+          if (
+            (registeredCourse.includes("mca") || registeredCourse === "mca") &&
+            !registeredCourse.includes("mit")
+          ) {
+            if (cName.includes("mca") && !cName.includes("mit") && c.semester === sem) {
+              return true;
+            }
+          }
+
+          // MCA / MIT 1st Sem check
+          if (
+            (registeredCourse.includes("mca / mit") || registeredCourse.includes("mca/mit") || sem === 1) &&
+            (cName.includes("mca / mit") || cName.includes("mca/mit") || (c.semester === 1 && cName.includes("mca")))
+          ) {
+            return true;
+          }
+        }
+
+        // 2. Semester fallback match
+        if (c.semester === sem) {
+          if (registeredCourse.includes("mit") && cName.includes("mit")) return true;
+          if (registeredCourse.includes("mca") && !registeredCourse.includes("mit") && cName.includes("mca") && !cName.includes("mit")) return true;
+          if (sem === 1 && (cName.includes("mca") || cName.includes("mit"))) return true;
+        }
+
+        return false;
+      });
+
+      for (const mc of matchingClasses) {
+        if (!existingClassIds.has(mc.id)) {
+          try {
+            await prisma.studentClass.upsert({
+              where: {
+                studentId_classId: {
+                  studentId: student.id,
+                  classId: mc.id,
+                },
+              },
+              create: {
+                studentId: student.id,
+                classId: mc.id,
+              },
+              update: {},
+            });
+            existingClassIds.add(mc.id);
+            createdCount++;
+          } catch (_e) {}
+        }
+      }
+    }
+
+    return { syncedStudentsCount: students.length, enrollmentsCreatedCount: createdCount };
+  } catch (err) {
+    console.warn("syncStudentCourseEnrollments error:", err);
+    return { syncedStudentsCount: 0, enrollmentsCreatedCount: 0 };
+  }
+}
