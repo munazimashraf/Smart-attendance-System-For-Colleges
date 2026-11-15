@@ -46,7 +46,7 @@ export interface CourseTimetable {
 // =========================================================================
 export const MCA_SEM3_TIMETABLE: CourseTimetable = {
   id: "MCA_SEM3",
-  courseName: "MCA",
+  courseName: "MCA 3rd Sem",
   semester: 3,
   section: "A",
   title: "Class Timetable — MCA, Semester 3rd",

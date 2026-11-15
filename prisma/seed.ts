@@ -154,6 +154,7 @@ async function main() {
 
   // 3. Teachers from Official Timetable
   const teachersList = [
+    // Sem 1 Teachers
     { firstName: "Dr. Shafia", lastName: "", email: "shafia@iust.ac.in" },
     { firstName: "Dr. Shabana N.", lastName: "Rasool", email: "shabana.rasool@iust.ac.in" },
     { firstName: "Dr. Umar", lastName: "Mir", email: "umar.mir@iust.ac.in" },
@@ -161,6 +162,14 @@ async function main() {
     { firstName: "Dr. Yasir", lastName: "Rashid", email: "yasir.rashid@iust.ac.in" },
     { firstName: "Dr. Farooq", lastName: "Ayoub", email: "farooq.ayoub@iust.ac.in" },
     { firstName: "Faculty", lastName: "Mentor", email: "mentor@iust.ac.in" },
+
+    // Sem 3 Teachers
+    { firstName: "Dr. Naira", lastName: "Shah", email: "naira.shah@iust.ac.in" },
+    { firstName: "Prof. Rumaan", lastName: "Bashir", email: "rumaan.bashir@iust.ac.in" },
+    { firstName: "Dr. Nawaz Ali", lastName: "Lone", email: "nawaz.lone@iust.ac.in" },
+    { firstName: "Dr. Shimu", lastName: "Firdoos", email: "shimu.firdoos@iust.ac.in" },
+    { firstName: "Dr. Najmu", lastName: "Nissa", email: "najmu.nissa@iust.ac.in" },
+    { firstName: "Dr. Syed Mohsin", lastName: "Saif", email: "mohsin.saif@iust.ac.in" },
   ];
 
   const teacherMap = new Map<string, string>();
@@ -275,6 +284,48 @@ async function main() {
       } catch (_e) {
         // Skip duplicate slots
       }
+    }
+  }
+
+  // 5.5 Seed MCA 3rd Semester Course & 9 Subjects
+  const SEM3_SUBJECTS = [
+    { subject: "Full Stack Development", teacher: "Dr. Farooq Ayoub" },
+    { subject: "Open Source Technologies", teacher: "Dr. Naira Shah" },
+    { subject: "Data Communication & Networks", teacher: "Prof. Rumaan Bashir" },
+    { subject: "Machine Learning", teacher: "Dr. Nawaz Ali Lone" },
+    { subject: "Computer Fundamentals", teacher: "Dr. Nawaz Ali Lone" },
+    { subject: "Natural Language Processing", teacher: "Dr. Shimu Firdoos" },
+    { subject: "Analysis and Design of Algorithms", teacher: "Dr. Naira Shah" },
+    { subject: "Bioinformatics", teacher: "Dr. Najmu Nissa" },
+    { subject: "Computer Networks", teacher: "Dr. Syed Mohsin Saif" },
+  ];
+
+  for (const item of SEM3_SUBJECTS) {
+    const teacherId = getTeacherId(item.teacher);
+    let cls = await prisma.class.findFirst({
+      where: {
+        name: "MCA 3rd Sem",
+        subject: item.subject,
+        semester: 3,
+      },
+    });
+
+    if (!cls) {
+      await prisma.class.create({
+        data: {
+          name: "MCA 3rd Sem",
+          section: "A",
+          subject: item.subject,
+          department,
+          semester: 3,
+          teacherId,
+        },
+      });
+    } else {
+      await prisma.class.update({
+        where: { id: cls.id },
+        data: { teacherId },
+      });
     }
   }
 

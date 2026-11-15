@@ -1,12 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import bcrypt from "bcrypt";
+import { ensureMcaSem3ClassesInDatabase } from "@/lib/sync-timetable";
 
 export const dynamic = "force-dynamic";
 
 // GET: Public list of courses, subjects and departments for student registration
 export async function GET() {
   try {
+    try {
+      await ensureMcaSem3ClassesInDatabase();
+    } catch (_e) {}
+
     const classes = await prisma.class.findMany({
       select: {
         name: true,

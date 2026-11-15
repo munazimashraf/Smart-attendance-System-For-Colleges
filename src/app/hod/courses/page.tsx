@@ -19,6 +19,7 @@ import {
   Calendar,
   MapPin,
   Edit,
+  RefreshCw,
 } from "lucide-react";
 import axios from "axios";
 import toast from "react-hot-toast";
@@ -94,6 +95,7 @@ export default function CoursesPage() {
   const [teachers, setTeachers] = useState<Teacher[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [syncingMca3, setSyncingMca3] = useState(false);
   const [expandedCourse, setExpandedCourse] = useState<string | null>(null);
 
   // Add Subject / Course Modal
@@ -149,6 +151,21 @@ export default function CoursesPage() {
       setTeachers(res.data);
     } catch (err) {
       console.error("Failed to load teachers:", err);
+    }
+  };
+
+  const handleSyncOfficialCourses = async () => {
+    try {
+      setSyncingMca3(true);
+      const res = await axios.post("/api/timetable");
+      toast.success(res.data?.message || "MCA 3rd Sem course & subjects synced to database!", { duration: 6000 });
+      await fetchCourses();
+      await fetchTeachers();
+      setExpandedCourse("MCA 3rd Sem");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || "Failed to sync course subjects");
+    } finally {
+      setSyncingMca3(false);
     }
   };
 
@@ -327,19 +344,30 @@ export default function CoursesPage() {
               </p>
             </div>
           </div>
-          <button
-            onClick={() => {
-              setCourseName("");
-              setIsNewCourse(true);
-              setInitialTeacherId("");
-              setSlots([{ dayOfWeek: 1, startTime: "10:00", endTime: "11:00", room: "" }]);
-              setShowAddModal(true);
-            }}
-            className="flex items-center justify-center gap-2 px-5 py-2.5 bg-white text-blue-700 hover:bg-blue-50 font-semibold rounded-xl shadow transition text-sm flex-shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            Add Course / Subject
-          </button>
+          <div className="flex flex-wrap items-center gap-3 flex-shrink-0">
+            <button
+              onClick={handleSyncOfficialCourses}
+              disabled={syncingMca3}
+              className="flex items-center justify-center gap-2 px-4 py-2.5 bg-white/20 hover:bg-white/30 text-white font-semibold rounded-xl backdrop-blur transition text-sm disabled:opacity-50"
+              title="Synchronize official MCA 3rd Sem course, 9 subjects, and faculty from the departmental timetable"
+            >
+              <RefreshCw className={`w-4 h-4 ${syncingMca3 ? "animate-spin" : ""}`} />
+              <span>{syncingMca3 ? "Syncing..." : "Sync MCA 3rd Sem"}</span>
+            </button>
+            <button
+              onClick={() => {
+                setCourseName("");
+                setIsNewCourse(true);
+                setInitialTeacherId("");
+                setSlots([{ dayOfWeek: 1, startTime: "10:00", endTime: "11:00", room: "" }]);
+                setShowAddModal(true);
+              }}
+              className="flex items-center justify-center gap-2 px-5 py-2.5 bg-white text-blue-700 hover:bg-blue-50 font-semibold rounded-xl shadow transition text-sm flex-shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              Add Course / Subject
+            </button>
+          </div>
         </motion.div>
 
         {/* Courses List */}
