@@ -21,6 +21,7 @@ import {
 import axios from "axios";
 import toast from "react-hot-toast";
 import Link from "next/link";
+import { formatTimeOnly } from "@/lib/timetable";
 
 interface TimetableSlot {
   id?: string;
@@ -194,12 +195,8 @@ export function TeacherTimetableCard({
       ? dbSlots.map((s) => ({
           id: s.id,
           dayOfWeek: s.dayOfWeek,
-          startTime: s.startTime
-            ? new Date(s.startTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-            : "",
-          endTime: s.endTime
-            ? new Date(s.endTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-            : "",
+          startTime: s.startTime ? formatTimeOnly(s.startTime) : "",
+          endTime: s.endTime ? formatTimeOnly(s.endTime) : "",
           room: s.room,
           subject: s.class?.subject || "Subject",
           className: s.class?.name || "Class",
@@ -254,6 +251,15 @@ export function TeacherTimetableCard({
 
           {/* Action buttons */}
           <div className="flex items-center gap-1.5 shrink-0">
+            <Link
+              href="/timetable"
+              className="px-2.5 py-1.5 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/40 text-[11px] font-bold text-blue-700 dark:text-blue-300 transition flex items-center gap-1"
+              title="View Complete Department Timetable"
+            >
+              <Calendar className="w-3 h-3 text-blue-600" />
+              <span className="hidden sm:inline">Official Timetable</span>
+            </Link>
+
             <button
               onClick={() => setViewMode(viewMode === "photo" ? "schedule" : "photo")}
               className="px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-slate-800 text-[11px] font-semibold text-gray-700 dark:text-gray-300 transition flex items-center gap-1"
