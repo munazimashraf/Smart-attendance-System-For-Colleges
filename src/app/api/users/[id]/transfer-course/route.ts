@@ -19,7 +19,7 @@ export async function POST(
 
     const { id } = await params;
     const body = await request.json();
-    const { newCourseName, semester, department } = body;
+    const { newCourseName, semester, department, classIds } = body;
 
     if (!newCourseName || !newCourseName.trim()) {
       return NextResponse.json({ error: "New course name is required" }, { status: 400 });
@@ -62,6 +62,16 @@ export async function POST(
       }, { status: 400 });
     }
 
+    let targetClassesToEnroll = newCourseClasses;
+    if (Array.isArray(classIds) && classIds.length > 0) {
+      targetClassesToEnroll = newCourseClasses.filter((c) => classIds.includes(c.id));
+      if (targetClassesToEnroll.length === 0) {
+        return NextResponse.json({
+          error: `None of the selected subjects belong to ${newCourseName} Semester ${targetSemester}.`,
+        }, { status: 400 });
+      }
+    }
+
     const targetDepartment = department?.trim() || newCourseClasses[0]?.department || student.department;
 
     // Use transaction to ensure complete transfer
@@ -72,7 +82,7 @@ export async function POST(
       });
 
       // 2. Enroll only into the subjects of the new course for this specific semester
-      for (const cls of newCourseClasses) {
+      for (const cls of targetClassesToEnroll) {
         await tx.studentClass.create({
           data: {
             studentId: id,

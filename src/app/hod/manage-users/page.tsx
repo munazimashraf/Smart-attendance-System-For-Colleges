@@ -137,6 +137,7 @@ function ManageUsersContent() {
   const [transferStudent, setTransferStudent] = useState<User | null>(null);
   const [transferTargetCourse, setTransferTargetCourse] = useState("");
   const [transferTargetSemester, setTransferTargetSemester] = useState<number | string>(1);
+  const [transferSelectedClassIds, setTransferSelectedClassIds] = useState<string[]>([]);
   const [transferring, setTransferring] = useState(false);
 
   useEffect(() => {
@@ -269,6 +270,28 @@ function ManageUsersContent() {
     }
   };
 
+  const getTransferAllowedSemesters = (courseName: string): number[] => {
+    const upper = (courseName || "").toUpperCase();
+    if (upper.includes("FYUGP")) return [1, 2, 3, 4, 5, 6, 7, 8];
+    if (upper.includes("MCA / MIT") || upper.includes("MCA/MIT")) return [1];
+    if (upper.includes("MCA") || upper.includes("MIT")) return [1, 2, 3, 4];
+    const existing = coursesMap.get(courseName) || [];
+    const sems = Array.from(new Set(existing.map((c) => c.semester))).sort((a, b) => a - b);
+    return sems.length > 0 ? sems : [1, 2, 3, 4];
+  };
+
+  useEffect(() => {
+    if (transferTargetCourse) {
+      const semNum = Number(transferTargetSemester) || 1;
+      const semClasses = (coursesMap.get(transferTargetCourse) || []).filter(
+        (c) => c.semester === semNum
+      );
+      setTransferSelectedClassIds(semClasses.map((c) => c.id));
+    } else {
+      setTransferSelectedClassIds([]);
+    }
+  }, [transferTargetCourse, transferTargetSemester, coursesMap]);
+
   const openTransferModal = (student: User) => {
     setTransferStudent(student);
     const currentCourse =
@@ -276,7 +299,18 @@ function ManageUsersContent() {
     const firstOther =
       courseNames.find((cn) => cn !== currentCourse) || courseNames[0] || "";
     setTransferTargetCourse(firstOther);
-    setTransferTargetSemester(student.semester || 1);
+    const initialSem = student.semester || 1;
+    const allowed = getTransferAllowedSemesters(firstOther);
+    setTransferTargetSemester(allowed.includes(initialSem) ? initialSem : allowed[0] || 1);
+  };
+
+  const handleTransferCourseChange = (newCourse: string) => {
+    setTransferTargetCourse(newCourse);
+    const allowed = getTransferAllowedSemesters(newCourse);
+    const currentSem = Number(transferTargetSemester) || 1;
+    if (!allowed.includes(currentSem)) {
+      setTransferTargetSemester(allowed[0] || 1);
+    }
   };
 
   const handleConfirmTransfer = async () => {
@@ -286,11 +320,27 @@ function ManageUsersContent() {
       return;
     }
 
+    const semNum = Number(transferTargetSemester) || 1;
+    const semClasses = (coursesMap.get(transferTargetCourse) || []).filter(
+      (c) => c.semester === semNum
+    );
+
+    if (semClasses.length === 0) {
+      toast.error(`No subjects configured for ${transferTargetCourse} Semester ${semNum}. Cannot transfer into an empty semester.`);
+      return;
+    }
+
+    if (transferSelectedClassIds.length === 0) {
+      toast.error("Please select at least one subject to allot");
+      return;
+    }
+
     try {
       setTransferring(true);
       const res = await axios.post(`/api/users/${transferStudent.id}/transfer-course`, {
         newCourseName: transferTargetCourse,
-        semester: Number(transferTargetSemester) || undefined,
+        semester: semNum,
+        classIds: transferSelectedClassIds,
       });
 
       toast.success(res.data.message || "Course transferred successfully!");
@@ -351,8 +401,10 @@ function ManageUsersContent() {
   const handleApplyCoursePreset = (courseName: string) => {
     if (!courseName) return;
 
-    const courseClasses = coursesMap.get(courseName) || [];
-    const courseClassIds = courseClasses.map((c) => c.id);
+    const semNum = Number(editForm.semester) || 1;
+    const allCourseClasses = coursesMap.get(courseName) || [];
+    const courseClasses = allCourseClasses.filter((c) => c.semester === semNum);
+    const courseClassIds = (courseClasses.length > 0 ? courseClasses : allCourseClasses).map((c) => c.id);
 
     setEditForm((prev) => {
       const merged = Array.from(new Set([...prev.assignedClassIds, ...courseClassIds]));
@@ -361,7 +413,7 @@ function ManageUsersContent() {
         assignedClassIds: merged,
       };
     });
-    toast.success(`Added ${courseClassIds.length} subjects from "${courseName}"`);
+    toast.success(`Added ${courseClassIds.length} subjects from "${courseName}" (Sem ${semNum})`);
   };
 
   const handleRemoveAllCourseClasses = (courseName: string) => {
@@ -1308,8 +1360,11 @@ function ManageUsersContent() {
                           </label>
                           <div className="flex flex-wrap gap-2">
                             {courseNames.map((cName) => {
-                              const courseClasses = coursesMap.get(cName) || [];
-                              const allEnrolled = courseClasses.every((c) =>
+                              const semNum = Number(editForm.semester) || 1;
+                              const allCourseClasses = coursesMap.get(cName) || [];
+                              const semClasses = allCourseClasses.filter((c) => c.semester === semNum);
+                              const targetClasses = semClasses.length > 0 ? semClasses : allCourseClasses;
+                              const allEnrolled = targetClasses.length > 0 && targetClasses.every((c) =>
                                 editForm.assignedClassIds.includes(c.id)
                               );
 
@@ -1325,7 +1380,7 @@ function ManageUsersContent() {
                                     }`}
                                   >
                                     <PlusCircle className="w-3.5 h-3.5" />
-                                    <span>{cName} ({courseClasses.length} subj)</span>
+                                    <span>{cName} (Sem {semNum}: {semClasses.length} subj)</span>
                                   </button>
                                   {allEnrolled && (
                                     <button
@@ -1517,15 +1572,16 @@ function ManageUsersContent() {
                         </label>
                         <select
                           value={transferTargetCourse}
-                          onChange={(e) => setTransferTargetCourse(e.target.value)}
+                          onChange={(e) => handleTransferCourseChange(e.target.value)}
                           className="w-full px-3.5 py-2.5 text-sm font-semibold border border-purple-200 dark:border-purple-800 rounded-xl dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-purple-500 focus:outline-none"
                         >
                           <option value="">-- Choose New Course --</option>
                           {courseNames.map((cn) => {
-                            const subCount = coursesMap.get(cn)?.length || 0;
+                            const semNum = Number(transferTargetSemester) || 1;
+                            const semClasses = (coursesMap.get(cn) || []).filter((c) => c.semester === semNum);
                             return (
                               <option key={cn} value={cn}>
-                                {cn} ({subCount} subjects)
+                                {cn} {semClasses.length > 0 ? `(${semClasses.length} sem ${semNum} subjects)` : `(No sem ${semNum} subjects)`}
                               </option>
                             );
                           })}
@@ -1534,16 +1590,22 @@ function ManageUsersContent() {
 
                       <div>
                         <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">
-                          Semester
+                          Semester *
                         </label>
-                        <input
-                          type="number"
-                          min="1"
-                          max="10"
+                        <select
                           value={transferTargetSemester}
-                          onChange={(e) => setTransferTargetSemester(e.target.value)}
+                          onChange={(e) => setTransferTargetSemester(Number(e.target.value))}
                           className="w-full px-3.5 py-2.5 text-sm font-semibold border border-gray-200 dark:border-gray-700 rounded-xl dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-purple-500 focus:outline-none"
-                        />
+                        >
+                          {getTransferAllowedSemesters(transferTargetCourse).map((s) => {
+                            const count = (coursesMap.get(transferTargetCourse) || []).filter((c) => c.semester === s).length;
+                            return (
+                              <option key={s} value={s}>
+                                Sem {s} {count > 0 ? `(${count} subjects)` : `(No subjects)`}
+                              </option>
+                            );
+                          })}
+                        </select>
                       </div>
                     </div>
 
@@ -1551,42 +1613,88 @@ function ManageUsersContent() {
                     <div className="p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/40 rounded-xl flex items-start gap-2.5">
                       <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
                       <p className="text-xs text-amber-800 dark:text-amber-300">
-                        Transfering will automatically unenroll this student from their previous courses and enroll them into all active subjects of the selected destination course.
+                        Transferring will automatically unenroll this student from their previous courses and enroll them strictly into the selected Semester {transferTargetSemester} subjects of {transferTargetCourse}.
                       </p>
                     </div>
 
                     {/* Preview of Subjects to be allotted */}
-                    {transferTargetCourse && (
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <label className="text-xs font-bold text-gray-700 dark:text-gray-300">
-                            Subjects to be Allotted in {transferTargetCourse}:
-                          </label>
-                          <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300">
-                            {coursesMap.get(transferTargetCourse)?.length || 0} Subjects
-                          </span>
-                        </div>
+                    {transferTargetCourse && (() => {
+                      const semNum = Number(transferTargetSemester) || 1;
+                      const allCourseClasses = coursesMap.get(transferTargetCourse) || [];
+                      const semesterFilteredClasses = allCourseClasses.filter((c) => c.semester === semNum);
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-1">
-                          {(coursesMap.get(transferTargetCourse) || []).map((cls) => (
-                            <div
-                              key={cls.id}
-                              className="p-2.5 rounded-xl border border-gray-100 dark:border-gray-800 bg-gray-50/70 dark:bg-slate-800/50 flex items-center gap-2"
-                            >
-                              <CheckCircle2 className="w-4 h-4 text-green-600 dark:text-green-400 flex-shrink-0" />
-                              <div className="min-w-0">
-                                <p className="text-xs font-bold text-gray-900 dark:text-white truncate">
-                                  {cls.subject}
-                                </p>
-                                <p className="text-[10px] text-gray-500 dark:text-gray-400">
-                                  Sec {cls.section} • Sem {cls.semester}
-                                </p>
-                              </div>
+                      return (
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between flex-wrap gap-2">
+                            <label className="text-xs font-bold text-gray-700 dark:text-gray-300">
+                              Subjects to be Allotted in {transferTargetCourse} (Semester {semNum}):
+                            </label>
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300">
+                                {transferSelectedClassIds.length} of {semesterFilteredClasses.length} Selected
+                              </span>
+                              {semesterFilteredClasses.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setTransferSelectedClassIds(semesterFilteredClasses.map((c) => c.id))}
+                                  className="text-[10px] font-bold text-purple-600 hover:text-purple-700 underline"
+                                >
+                                  Select All
+                                </button>
+                              )}
                             </div>
-                          ))}
+                          </div>
+
+                          {semesterFilteredClasses.length === 0 ? (
+                            <div className="p-3.5 bg-amber-50/90 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 rounded-xl text-xs text-amber-800 dark:text-amber-300">
+                              ⚠️ No subjects configured for {transferTargetCourse} — Semester {semNum}. Only subjects belonging to Semester {semNum} can be allotted to this student.
+                            </div>
+                          ) : (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-1">
+                              {semesterFilteredClasses.map((cls) => {
+                                const isSelected = transferSelectedClassIds.includes(cls.id);
+                                return (
+                                  <button
+                                    key={cls.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setTransferSelectedClassIds((prev) =>
+                                        prev.includes(cls.id)
+                                          ? prev.filter((id) => id !== cls.id)
+                                          : [...prev, cls.id]
+                                      );
+                                    }}
+                                    className={`p-2.5 rounded-xl border text-left transition flex items-center justify-between gap-2 ${
+                                      isSelected
+                                        ? "border-purple-500 bg-purple-50/80 dark:bg-purple-900/30 text-purple-900 dark:text-purple-100"
+                                        : "border-gray-200 dark:border-gray-700 bg-white dark:bg-slate-800 text-gray-500 opacity-60 hover:opacity-100"
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <div
+                                        className={`w-4 h-4 rounded flex items-center justify-center text-[10px] flex-shrink-0 ${
+                                          isSelected
+                                            ? "bg-purple-600 text-white font-bold"
+                                            : "border border-gray-300 dark:border-gray-600"
+                                        }`}
+                                      >
+                                        {isSelected ? "✓" : ""}
+                                      </div>
+                                      <div className="min-w-0">
+                                        <p className="text-xs font-bold truncate">{cls.subject}</p>
+                                        <p className="text-[10px] text-gray-500 dark:text-gray-400">
+                                          Sec {cls.section} • Sem {cls.semester}
+                                        </p>
+                                      </div>
+                                    </div>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
-                      </div>
-                    )}
+                      );
+                    })()}
                   </div>
                 </div>
 
@@ -1601,7 +1709,11 @@ function ManageUsersContent() {
                   </button>
                   <button
                     type="button"
-                    disabled={transferring || !transferTargetCourse}
+                    disabled={
+                      transferring ||
+                      !transferTargetCourse ||
+                      transferSelectedClassIds.length === 0
+                    }
                     onClick={handleConfirmTransfer}
                     className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-purple-600 hover:bg-purple-700 disabled:opacity-50 rounded-xl transition shadow-md"
                   >
