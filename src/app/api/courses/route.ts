@@ -2,11 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { timeOnly } from "@/lib/timetable";
-import {
-  ensureMcaSem3ClassesInDatabase,
-  ensureMitSem3ClassesInDatabase,
-  ensureFyugpSem5ClassesInDatabase,
-} from "@/lib/sync-timetable";
 
 export const dynamic = "force-dynamic";
 
@@ -17,16 +12,28 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Auto-ensure MCA 3rd Sem, MIT 3rd Sem & FYUGP 5th Sem classes and assigned faculty exist in database
+    // Permanently purge any rogue "MCA 3rd Sem" duplicate classes if they exist in DB
     try {
-      await ensureMcaSem3ClassesInDatabase();
-      await ensureMitSem3ClassesInDatabase();
-      await ensureFyugpSem5ClassesInDatabase();
-    } catch (syncErr) {
-      console.warn("Could not auto-sync classes:", syncErr);
-    }
+      const rogueMca3 = await prisma.class.findMany({
+        where: { name: "MCA 3rd Sem" },
+        select: { id: true },
+      });
+      if (rogueMca3.length > 0) {
+        const ids = rogueMca3.map((c) => c.id);
+        await prisma.$transaction([
+          prisma.attendanceSession.deleteMany({ where: { classId: { in: ids } } }),
+          prisma.attendance.deleteMany({ where: { classId: { in: ids } } }),
+          prisma.timetable.deleteMany({ where: { classId: { in: ids } } }),
+          prisma.studentClass.deleteMany({ where: { classId: { in: ids } } }),
+          prisma.class.deleteMany({ where: { id: { in: ids } } }),
+        ]);
+      }
+    } catch (_cleanErr) {}
 
     const classes = await prisma.class.findMany({
+      where: {
+        name: { not: "MCA 3rd Sem" },
+      },
       include: {
         teacher: {
           select: {

@@ -63,6 +63,13 @@ export async function POST(request: NextRequest) {
       });
 
       try {
+        await tx.user.updateMany({
+          where: { subject: trimmedOld },
+          data: { subject: trimmedNew },
+        });
+      } catch (_ue) {}
+
+      try {
         await tx.question.updateMany({
           where: { courseName: trimmedOld },
           data: { courseName: trimmedNew },

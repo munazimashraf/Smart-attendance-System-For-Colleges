@@ -259,17 +259,17 @@ export async function syncSingleCourseTimetable(
 export async function syncAllTimetablesToDatabase() {
   const teacherMap = await ensureAllTeachersExist();
 
-  // Sync MCA 3rd Sem (Autumn 2026 Official)
-  const resSem3 = await syncSingleCourseTimetable(MCA_SEM3_TIMETABLE, teacherMap);
+  // Sync MCA (Autumn 2026 Official)
+  const resSem3 = await syncSingleCourseTimetable(MCA_SEM3_TIMETABLE, teacherMap, "MCA");
 
-  // Sync MIT 3rd Sem (Autumn 2026 Official)
-  const resMit3 = await syncSingleCourseTimetable(MIT_SEM3_TIMETABLE, teacherMap, "MIT 3rd Sem");
+  // Sync MIT (Autumn 2026 Official)
+  const resMit3 = await syncSingleCourseTimetable(MIT_SEM3_TIMETABLE, teacherMap, "MIT");
 
-  // Sync FYUGP 5th Sem (Autumn 2026 Official)
-  const resFyugp5 = await syncSingleCourseTimetable(FYUGP_SEM5_TIMETABLE, teacherMap, "FYUGP 5th Sem");
+  // Sync FYUGP (Autumn 2026 Official)
+  const resFyugp5 = await syncSingleCourseTimetable(FYUGP_SEM5_TIMETABLE, teacherMap, "FYUGP");
 
-  // Sync MCA / MIT Semester 1st
-  const resSem1 = await syncSingleCourseTimetable(MCA_SEM1_TIMETABLE, teacherMap);
+  // Sync MCA (Semester 1st)
+  const resSem1 = await syncSingleCourseTimetable(MCA_SEM1_TIMETABLE, teacherMap, "MCA");
 
   return {
     mcaSem3: resSem3,
@@ -324,16 +324,12 @@ export async function ensureMcaSem3ClassesInDatabase() {
     const existingSem3 = await prisma.class.findMany({
       where: {
         semester: 3,
-        OR: [
-          { name: { contains: "MCA", mode: "insensitive" } },
-          { name: "MCA 3rd Sem" },
-        ],
+        name: "MCA",
       },
       select: { id: true, name: true, subject: true },
     });
 
-    // Determine current course name for semester 3 without forcefully overwriting user renames
-    const existingCourseName = existingSem3.length > 0 ? existingSem3[0].name : "MCA 3rd Sem";
+    const existingCourseName = "MCA";
 
     // 2. Count existing timetable slots for these classes
     const existingClassIds = existingSem3.map((c) => c.id);
@@ -347,8 +343,8 @@ export async function ensureMcaSem3ClassesInDatabase() {
       });
     }
 
-    // If fewer than 9 subjects OR fewer than 15 timetable slots, allot them now
-    if (existingSem3.length < 9 || slotsCount < 15) {
+    // If fewer than 8 subjects OR fewer than 15 timetable slots, allot them now
+    if (existingSem3.length < 8 || slotsCount < 15) {
       const teacherMap = await ensureAllTeachersExist();
       await syncSingleCourseTimetable(MCA_SEM3_TIMETABLE, teacherMap, existingCourseName);
     }
@@ -363,15 +359,12 @@ export async function ensureMitSem3ClassesInDatabase() {
     const existingMit = await prisma.class.findMany({
       where: {
         semester: 3,
-        OR: [
-          { name: { contains: "MIT", mode: "insensitive" } },
-          { name: "MIT 3rd Sem" },
-        ],
+        name: "MIT",
       },
       select: { id: true, name: true, subject: true },
     });
 
-    const existingCourseName = existingMit.length > 0 ? existingMit[0].name : "MIT 3rd Sem";
+    const existingCourseName = "MIT";
 
     const existingClassIds = existingMit.map((c) => c.id);
     let slotsCount = 0;
@@ -400,15 +393,12 @@ export async function ensureFyugpSem5ClassesInDatabase() {
     const existingFyugp = await prisma.class.findMany({
       where: {
         semester: 5,
-        OR: [
-          { name: { contains: "FYUGP", mode: "insensitive" } },
-          { name: "FYUGP 5th Sem" },
-        ],
+        name: "FYUGP",
       },
       select: { id: true, name: true, subject: true },
     });
 
-    const existingCourseName = existingFyugp.length > 0 ? existingFyugp[0].name : "FYUGP 5th Sem";
+    const existingCourseName = "FYUGP";
 
     const existingClassIds = existingFyugp.map((c) => c.id);
     let slotsCount = 0;

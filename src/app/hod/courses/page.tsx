@@ -404,10 +404,10 @@ export default function CoursesPage() {
               onClick={handleSyncOfficialCourses}
               disabled={syncingMca3}
               className="flex items-center justify-center gap-2 px-4 py-2.5 bg-white/20 hover:bg-white/30 text-white font-semibold rounded-xl backdrop-blur transition text-sm disabled:opacity-50"
-              title="Synchronize official MCA 3rd Sem course, 9 subjects, and faculty from the departmental timetable"
+              title="Synchronize official course timetables and subjects to the database"
             >
               <RefreshCw className={`w-4 h-4 ${syncingMca3 ? "animate-spin" : ""}`} />
-              <span>{syncingMca3 ? "Syncing..." : "Sync MCA 3rd Sem"}</span>
+              <span>{syncingMca3 ? "Syncing..." : "Sync Timetables"}</span>
             </button>
             <button
               onClick={() => {

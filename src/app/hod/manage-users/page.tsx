@@ -196,6 +196,8 @@ function ManageUsersContent() {
   const coursesMap = useMemo(() => {
     const map = new Map<string, AvailableClass[]>();
     availableClasses.forEach((cls) => {
+      // Exclude rogue / deleted "MCA 3rd Sem" duplicate course name
+      if (cls.name === "MCA 3rd Sem") return;
       const list = map.get(cls.name) || [];
       list.push(cls);
       map.set(cls.name, list);
@@ -203,7 +205,10 @@ function ManageUsersContent() {
     return map;
   }, [availableClasses]);
 
-  const courseNames = useMemo(() => Array.from(coursesMap.keys()), [coursesMap]);
+  const courseNames = useMemo(
+    () => Array.from(coursesMap.keys()).filter((cn) => cn !== "MCA 3rd Sem"),
+    [coursesMap]
+  );
 
   // Construct registration link for QR
   const registrationLink = useMemo(() => {
