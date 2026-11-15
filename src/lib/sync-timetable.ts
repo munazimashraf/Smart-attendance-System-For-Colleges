@@ -83,9 +83,10 @@ export function resolveTeacherId(teacherName: string | undefined, teacherMap: Ma
 
 export async function syncSingleCourseTimetable(
   timetable: CourseTimetable,
-  teacherMap: Map<string, string>
+  teacherMap: Map<string, string>,
+  targetCourseName?: string
 ) {
-  const courseName = timetable.courseName;
+  const courseName = targetCourseName || timetable.courseName;
   const semester = timetable.semester;
   const section = timetable.section || "A";
   const department = timetable.department || "Computer Science";
@@ -119,10 +120,24 @@ export async function syncSingleCourseTimetable(
 
     let cls = await prisma.class.findFirst({
       where: {
-        name: courseName,
         semester,
-        section,
         subject,
+        ...(targetCourseName
+          ? {
+              OR: [
+                { name: targetCourseName },
+                { name: timetable.courseName },
+                { name: "MCA 3rd Sem" },
+                { name: "MCA" },
+              ],
+            }
+          : {
+              OR: [
+                { name: courseName },
+                { name: "MCA 3rd Sem" },
+                { name: "MCA" },
+              ],
+            }),
       },
     });
 
@@ -137,11 +152,16 @@ export async function syncSingleCourseTimetable(
           teacherId,
         },
       });
-    } else if (cls.teacherId !== teacherId) {
-      cls = await prisma.class.update({
-        where: { id: cls.id },
-        data: { teacherId },
-      });
+    } else {
+      const updateData: any = {};
+      if (cls.teacherId !== teacherId) updateData.teacherId = teacherId;
+      if (targetCourseName && cls.name !== targetCourseName) updateData.name = targetCourseName;
+      if (Object.keys(updateData).length > 0) {
+        cls = await prisma.class.update({
+          where: { id: cls.id },
+          data: updateData,
+        });
+      }
     }
 
     classMap.set(subject, cls.id);
@@ -241,32 +261,60 @@ export async function syncAllTimetablesToDatabase() {
   };
 }
 
-export async function ensureMcaSem3ClassesInDatabase() {
-  try {
-    // 1. Rename any previous classes with semester 3 to "MCA 3rd Sem"
-    await prisma.class.updateMany({
-      where: {
-        OR: [
-          { name: "MCA", semester: 3 },
-          { name: "MCA (3rd Semester)" },
-        ],
-      },
-      data: {
-        name: "MCA 3rd Sem",
-        semester: 3,
-      },
-    });
-  } catch (_e) {}
+// Allot timetable slots directly to a given course
+export async function allotTimetableToCourse(targetCourseName: string) {
+  const teacherMap = await ensureAllTeachersExist();
 
-  // 2. Count existing distinct subjects in "MCA 3rd Sem"
-  const existingCount = await prisma.class.count({
-    where: {
-      name: "MCA 3rd Sem",
-    },
+  // Find semester of targetCourseName
+  const sampleClass = await prisma.class.findFirst({
+    where: { name: targetCourseName },
+    select: { semester: true },
   });
 
-  if (existingCount < 9) {
-    const teacherMap = await ensureAllTeachersExist();
-    await syncSingleCourseTimetable(MCA_SEM3_TIMETABLE, teacherMap);
+  const semester = sampleClass?.semester ?? (targetCourseName.includes("1") ? 1 : 3);
+
+  let timetable = MCA_SEM3_TIMETABLE;
+  if (semester === 1) {
+    timetable = MCA_SEM1_TIMETABLE;
+  }
+
+  const res = await syncSingleCourseTimetable(timetable, teacherMap, targetCourseName);
+  return {
+    courseName: targetCourseName,
+    semester,
+    ...res,
+  };
+}
+
+export async function ensureMcaSem3ClassesInDatabase() {
+  try {
+    // 1. Check existing semester 3 classes
+    const existingSem3 = await prisma.class.findMany({
+      where: { semester: 3 },
+      select: { id: true, name: true, subject: true },
+    });
+
+    // Determine current course name for semester 3 without forcefully overwriting user renames
+    const existingCourseName = existingSem3.length > 0 ? existingSem3[0].name : "MCA 3rd Sem";
+
+    // 2. Count existing timetable slots for these classes
+    const existingClassIds = existingSem3.map((c) => c.id);
+    let slotsCount = 0;
+    if (existingClassIds.length > 0) {
+      slotsCount = await prisma.timetable.count({
+        where: {
+          classId: { in: existingClassIds },
+          isActive: true,
+        },
+      });
+    }
+
+    // If fewer than 9 subjects OR fewer than 15 timetable slots, allot them now
+    if (existingSem3.length < 9 || slotsCount < 15) {
+      const teacherMap = await ensureAllTeachersExist();
+      await syncSingleCourseTimetable(MCA_SEM3_TIMETABLE, teacherMap, existingCourseName);
+    }
+  } catch (err) {
+    console.warn("ensureMcaSem3ClassesInDatabase error:", err);
   }
 }

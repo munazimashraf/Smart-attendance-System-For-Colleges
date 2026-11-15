@@ -19,7 +19,10 @@ import {
   Calendar,
   MapPin,
   Edit,
+  Edit2,
   RefreshCw,
+  Check,
+  X,
 } from "lucide-react";
 import axios from "axios";
 import toast from "react-hot-toast";
@@ -124,6 +127,14 @@ export default function CoursesPage() {
   // Delete Course Confirmation
   const [deletingCourseName, setDeletingCourseName] = useState<string | null>(null);
 
+  // Rename Course Modal
+  const [renamingCourse, setRenamingCourse] = useState<string | null>(null);
+  const [newCourseNameInput, setNewCourseNameInput] = useState("");
+  const [renamingLoading, setRenamingLoading] = useState(false);
+
+  // Allot Timings Loading
+  const [allottingCourseName, setAllottingCourseName] = useState<string | null>(null);
+
   useEffect(() => {
     fetchCourses();
     fetchTeachers();
@@ -166,6 +177,50 @@ export default function CoursesPage() {
       toast.error(err?.response?.data?.error || "Failed to sync course subjects");
     } finally {
       setSyncingMca3(false);
+    }
+  };
+
+  const openRenameModal = (courseName: string) => {
+    setRenamingCourse(courseName);
+    setNewCourseNameInput(courseName);
+  };
+
+  const handleRenameCourse = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!renamingCourse || !newCourseNameInput.trim()) return;
+    if (renamingCourse.trim() === newCourseNameInput.trim()) {
+      setRenamingCourse(null);
+      return;
+    }
+
+    try {
+      setRenamingLoading(true);
+      const res = await axios.post("/api/courses/rename", {
+        oldCourseName: renamingCourse,
+        newCourseName: newCourseNameInput.trim(),
+      });
+      toast.success(res.data?.message || "Course renamed successfully!");
+      const updatedName = newCourseNameInput.trim();
+      setRenamingCourse(null);
+      setExpandedCourse(updatedName);
+      await fetchCourses();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || "Failed to rename course");
+    } finally {
+      setRenamingLoading(false);
+    }
+  };
+
+  const handleAllotTimings = async (courseName: string) => {
+    try {
+      setAllottingCourseName(courseName);
+      const res = await axios.post("/api/courses/allot-timings", { courseName });
+      toast.success(res.data?.message || `Timetable timings allotted to ${courseName}!`, { duration: 6000 });
+      await fetchCourses();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || "Failed to allot timings");
+    } finally {
+      setAllottingCourseName(null);
     }
   };
 
@@ -424,6 +479,16 @@ export default function CoursesPage() {
                           <h3 className="text-lg font-bold text-gray-900 dark:text-white truncate">
                             {course.courseName}
                           </h3>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openRenameModal(course.courseName);
+                            }}
+                            title="Rename Course"
+                            className="text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 p-1 rounded-md transition hover:bg-gray-100 dark:hover:bg-slate-800"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
                           <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300 font-medium">
                             {course.totalSubjects} {course.totalSubjects === 1 ? "Subject" : "Subjects"}
                           </span>
@@ -439,7 +504,38 @@ export default function CoursesPage() {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 flex-shrink-0">
+                    <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0 flex-wrap justify-end">
+                      {/* Allot Schedule Timings Button */}
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleAllotTimings(course.courseName);
+                        }}
+                        disabled={allottingCourseName === course.courseName}
+                        title="Allot Official Timetable Timings to All Subjects"
+                        className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 rounded-lg text-xs font-semibold transition disabled:opacity-50"
+                      >
+                        {allottingCourseName === course.courseName ? (
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Clock className="w-3.5 h-3.5" />
+                        )}
+                        <span className="hidden sm:inline">Allot Timings</span>
+                      </button>
+
+                      {/* Rename Course Option */}
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openRenameModal(course.courseName);
+                        }}
+                        title="Rename Course"
+                        className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-gray-700 dark:text-gray-300 rounded-lg text-xs font-semibold transition"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                        <span className="hidden md:inline">Rename</span>
+                      </button>
+
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
@@ -1067,6 +1163,91 @@ export default function CoursesPage() {
                     Delete Course
                   </button>
                 </div>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
+
+        {/* Rename Course Modal */}
+        <AnimatePresence>
+          {renamingCourse && (
+            <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full shadow-2xl border border-gray-100 dark:border-gray-800 overflow-hidden"
+              >
+                <div className="px-6 py-5 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center text-blue-600 dark:text-blue-400">
+                      <Edit2 className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-gray-900 dark:text-white">Rename Course</h3>
+                      <p className="text-xs text-gray-500">Update course name across all classes & subjects</p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setRenamingCourse(null)}
+                    className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                <form onSubmit={handleRenameCourse} className="p-6 space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1.5">
+                      Current Name
+                    </label>
+                    <p className="px-3.5 py-2.5 bg-gray-100 dark:bg-slate-800 rounded-xl text-sm font-semibold text-gray-700 dark:text-gray-300">
+                      {renamingCourse}
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1.5">
+                      New Course Name <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={newCourseNameInput}
+                      onChange={(e) => setNewCourseNameInput(e.target.value)}
+                      placeholder="e.g. MCA, MCA 3rd Sem, MIT 3rd Sem"
+                      required
+                      autoFocus
+                      className="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-slate-800 border border-gray-300 dark:border-gray-700 rounded-xl text-sm font-medium text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-end gap-3 pt-3">
+                    <button
+                      type="button"
+                      onClick={() => setRenamingCourse(null)}
+                      className="px-4 py-2.5 text-xs font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-xl transition"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={renamingLoading || !newCourseNameInput.trim()}
+                      className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-md shadow-blue-500/20 transition"
+                    >
+                      {renamingLoading ? (
+                        <>
+                          <RefreshCw className="w-4 h-4 animate-spin" />
+                          <span>Saving...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Check className="w-4 h-4" />
+                          <span>Save Changes</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </form>
               </motion.div>
             </div>
           )}
