@@ -431,6 +431,50 @@ export async function ensureFyugpSem5ClassesInDatabase() {
   }
 }
 
+export async function ensureMcaSem1ClassesInDatabase() {
+  try {
+    const existingSem1 = await prisma.class.findMany({
+      where: {
+        semester: 1,
+        OR: [
+          { name: { contains: "MCA / MIT", mode: "insensitive" } },
+          { name: { contains: "MCA/MIT", mode: "insensitive" } },
+          { name: "MCA / MIT" },
+        ],
+      },
+      select: { id: true, name: true, subject: true },
+    });
+
+    const existingCourseName = existingSem1.length > 0 ? existingSem1[0].name : "MCA / MIT";
+    const existingClassIds = existingSem1.map((c) => c.id);
+    let slotsCount = 0;
+    if (existingClassIds.length > 0) {
+      slotsCount = await prisma.timetable.count({
+        where: {
+          classId: { in: existingClassIds },
+          isActive: true,
+        },
+      });
+    }
+
+    if (existingSem1.length < 5 || slotsCount < 10) {
+      const teacherMap = await ensureAllTeachersExist();
+      await syncSingleCourseTimetable(MCA_SEM1_TIMETABLE, teacherMap, existingCourseName);
+    }
+  } catch (err) {
+    console.warn("ensureMcaSem1ClassesInDatabase error:", err);
+  }
+}
+
+export async function ensureAllCoursesClassesInDatabase() {
+  await Promise.allSettled([
+    ensureMcaSem3ClassesInDatabase(),
+    ensureMitSem3ClassesInDatabase(),
+    ensureFyugpSem5ClassesInDatabase(),
+    ensureMcaSem1ClassesInDatabase(),
+  ]);
+}
+
 // Automatically sync student course enrollments to teacher classes
 export async function syncStudentCourseEnrollments(studentId?: string) {
   try {

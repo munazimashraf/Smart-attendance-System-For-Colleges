@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
+import { syncStudentCourseEnrollments } from "@/lib/sync-timetable";
 
 export const dynamic = "force-dynamic";
 
@@ -32,41 +33,23 @@ export async function POST(
       return NextResponse.json({ error: "Student not found" }, { status: 404 });
     }
 
-    const courseToEnroll = body.courseName || user.subject || "MCA / MIT";
+    const courseToEnroll = body.courseName || user.subject || "MCA";
 
     // Activate the student user account
     await prisma.user.update({
       where: { id },
       data: {
         isActive: true,
+        subject: courseToEnroll,
       },
     });
 
-    let enrolledCount = 0;
-    if (courseToEnroll) {
-      // Find all classes associated with this course name
-      const courseClasses = await prisma.class.findMany({
-        where: { name: courseToEnroll },
-        select: { id: true },
-      });
+    // Synchronize enrollments matching course and semester
+    await syncStudentCourseEnrollments(id);
 
-      for (const cls of courseClasses) {
-        await prisma.studentClass.upsert({
-          where: {
-            studentId_classId: {
-              studentId: id,
-              classId: cls.id,
-            },
-          },
-          create: {
-            studentId: id,
-            classId: cls.id,
-          },
-          update: {},
-        });
-        enrolledCount++;
-      }
-    }
+    const enrolledCount = await prisma.studentClass.count({
+      where: { studentId: id },
+    });
 
     return NextResponse.json({
       success: true,

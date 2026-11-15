@@ -19,6 +19,7 @@ import {
   Clock,
   ArrowRight,
   Sparkles,
+  AlertCircle,
 } from "lucide-react";
 import axios from "axios";
 import toast from "react-hot-toast";
@@ -26,7 +27,9 @@ import toast from "react-hot-toast";
 interface CourseOption {
   courseName: string;
   department: string;
-  subjects: string[];
+  allowedSemesters: number[];
+  defaultSemester: number;
+  subjectsBySemester: Record<number, string[]>;
 }
 
 function StudentRegistrationContent() {
@@ -60,9 +63,18 @@ function StudentRegistrationContent() {
     try {
       const res = await axios.get("/api/register/student");
       if (res.data?.courses && Array.isArray(res.data.courses)) {
-        setCourseOptions(res.data.courses);
-        if (!preselectedCourse && res.data.courses.length > 0) {
-          setCourseName(res.data.courses[0].courseName);
+        const courses: CourseOption[] = res.data.courses;
+        setCourseOptions(courses);
+
+        const initialCourse =
+          courses.find((c) => c.courseName === preselectedCourse) ||
+          courses.find((c) => c.courseName === "MCA") ||
+          courses[0];
+
+        if (initialCourse) {
+          setCourseName(initialCourse.courseName);
+          // Set to default semester (e.g., 3 for MCA, 5 for FYUGP, 1 for MCA / MIT)
+          setSemester(initialCourse.defaultSemester || initialCourse.allowedSemesters[0] || 1);
         }
       }
       if (res.data?.departments && res.data.departments.length > 0) {
@@ -81,7 +93,37 @@ function StudentRegistrationContent() {
   };
 
   const selectedCourseObj = courseOptions.find((c) => c.courseName === courseName);
-  const selectedSubjects = selectedCourseObj?.subjects || [];
+
+  // Dynamic allowed semesters based on course
+  const allowedSemesters =
+    selectedCourseObj?.allowedSemesters ||
+    (courseName === "MCA / MIT"
+      ? [1]
+      : courseName === "FYUGP"
+      ? [1, 2, 3, 4, 5, 6, 7, 8]
+      : [1, 2, 3, 4]);
+
+  // Subjects strictly for the selected semester
+  const currentSemesterSubjects = selectedCourseObj?.subjectsBySemester?.[semester] || [];
+
+  const handleCourseChange = (newCourse: string) => {
+    setCourseName(newCourse);
+    const found = courseOptions.find((c) => c.courseName === newCourse);
+    if (found) {
+      // If current semester is not allowed in new course, or has no subjects, pick default semester
+      if (!found.allowedSemesters.includes(semester)) {
+        setSemester(found.defaultSemester || found.allowedSemesters[0] || 1);
+      } else {
+        const subjsInCurrent = found.subjectsBySemester?.[semester] || [];
+        if (
+          subjsInCurrent.length === 0 &&
+          (found.subjectsBySemester?.[found.defaultSemester]?.length ?? 0) > 0
+        ) {
+          setSemester(found.defaultSemester);
+        }
+      }
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -107,6 +149,21 @@ function StudentRegistrationContent() {
       return;
     }
 
+    // Validate that the semester has active subjects
+    if (currentSemesterSubjects.length === 0) {
+      const activeSem =
+        selectedCourseObj?.defaultSemester ||
+        allowedSemesters.find(
+          (s) => (selectedCourseObj?.subjectsBySemester?.[s]?.length ?? 0) > 0
+        );
+      toast.error(
+        activeSem
+          ? `No subjects configured for ${courseName} Semester ${semester}. Please switch to Semester ${activeSem}.`
+          : `No subjects configured for ${courseName} Semester ${semester}. Please select a valid semester.`
+      );
+      return;
+    }
+
     try {
       setSubmitting(true);
       const payload = {
@@ -117,7 +174,7 @@ function StudentRegistrationContent() {
         phone: phone.trim() || null,
         department: department.trim(),
         semester: Number(semester),
-        courseName: courseName.trim() || "MCA / MIT",
+        courseName: courseName.trim() || "MCA",
         password,
       };
 
@@ -126,8 +183,9 @@ function StudentRegistrationContent() {
         name: `${firstName} ${lastName}`,
         email,
         registrationNumber,
-        courseName: courseName.trim() || "MCA / MIT",
-        subjectsCount: selectedSubjects.length,
+        courseName: courseName.trim() || "MCA",
+        semester: Number(semester),
+        subjectsCount: currentSemesterSubjects.length,
       });
       setSubmitted(true);
       toast.success(res.data.message || "Registration submitted!");
@@ -177,9 +235,9 @@ function StudentRegistrationContent() {
             </span>
           </div>
           <div className="flex justify-between py-1">
-            <span className="text-gray-500">Requested Course:</span>
+            <span className="text-gray-500">Course & Semester:</span>
             <span className="font-semibold text-purple-600 dark:text-purple-400">
-              {submittedData?.courseName} ({submittedData?.subjectsCount || 0} subjects)
+              {submittedData?.courseName} — Semester {submittedData?.semester} ({submittedData?.subjectsCount || 0} subjects)
             </span>
           </div>
         </div>
@@ -370,15 +428,20 @@ function StudentRegistrationContent() {
               <BookOpen className="absolute left-3 top-2.5 w-4 h-4 text-gray-400" />
               <select
                 value={courseName}
-                onChange={(e) => setCourseName(e.target.value)}
+                onChange={(e) => handleCourseChange(e.target.value)}
                 className="w-full pl-9 pr-3 py-2 text-sm border border-gray-200 dark:border-gray-700 rounded-xl dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none font-semibold"
               >
                 {courseOptions.length === 0 ? (
-                  <option value="MCA / MIT">MCA / MIT</option>
+                  <>
+                    <option value="MCA">MCA (4 Semesters)</option>
+                    <option value="MIT">MIT (4 Semesters)</option>
+                    <option value="FYUGP">FYUGP (8 Semesters)</option>
+                    <option value="MCA / MIT">MCA / MIT (1 Semester)</option>
+                  </>
                 ) : (
                   courseOptions.map((c) => (
                     <option key={c.courseName} value={c.courseName}>
-                      {c.courseName} ({c.subjects.length} subjects)
+                      {c.courseName} ({c.allowedSemesters.length} {c.allowedSemesters.length === 1 ? "Semester" : "Semesters"})
                     </option>
                   ))
                 )}
@@ -388,41 +451,86 @@ function StudentRegistrationContent() {
 
           <div>
             <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">
-              Semester
+              Semester *
             </label>
             <select
               value={semester}
               onChange={(e) => setSemester(Number(e.target.value))}
-              className="w-full px-3 py-2 text-sm border border-gray-200 dark:border-gray-700 rounded-xl dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              className="w-full px-3 py-2 text-sm border border-gray-200 dark:border-gray-700 rounded-xl dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none font-semibold"
             >
-              {[1, 2, 3, 4, 5, 6, 7, 8].map((s) => (
-                <option key={s} value={s}>
-                  Sem {s}
-                </option>
-              ))}
+              {allowedSemesters.map((s) => {
+                const subCount = selectedCourseObj?.subjectsBySemester?.[s]?.length || 0;
+                return (
+                  <option key={s} value={s}>
+                    Sem {s} {subCount > 0 ? `(${subCount} subjects)` : `(No subjects)`}
+                  </option>
+                );
+              })}
             </select>
           </div>
         </div>
 
-        {/* Course Subjects Preview */}
-        {selectedSubjects.length > 0 && (
-          <div className="bg-blue-50/60 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-900/40 rounded-xl p-3 text-xs">
-            <p className="font-bold text-blue-900 dark:text-blue-200 mb-1.5 flex items-center gap-1.5">
-              <span>📚 Subjects Included in this Course ({selectedSubjects.length}):</span>
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {selectedSubjects.map((subj, idx) => (
+        {/* Dynamic Semester-Filtered Subjects Preview */}
+        {currentSemesterSubjects.length > 0 ? (
+          <div className="bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/50 rounded-2xl p-3.5 text-xs space-y-2">
+            <div className="flex items-center justify-between">
+              <p className="font-bold text-blue-900 dark:text-blue-200 flex items-center gap-1.5 text-xs">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
+                <span>
+                  Subjects for {courseName} — Semester {semester} ({currentSemesterSubjects.length}):
+                </span>
+              </p>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300">
+                Active Curriculum
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {currentSemesterSubjects.map((subj, idx) => (
                 <span
                   key={idx}
-                  className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 text-[11px] font-medium"
+                  className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 text-blue-800 dark:text-blue-200 border border-blue-200 dark:border-blue-800 text-xs font-medium shadow-sm flex items-center gap-1.5"
                 >
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                   {subj}
                 </span>
               ))}
             </div>
-            <p className="text-[10px] text-blue-600 dark:text-blue-400 mt-1.5 italic">
-              * Once your registration is accepted by Admin, you will be automatically enrolled in all these subjects.
+            <p className="text-[10px] text-blue-700/80 dark:text-blue-300/80 italic pt-0.5">
+              * Once your registration is confirmed by Admin, you will be automatically enrolled in all these {currentSemesterSubjects.length} classes.
             </p>
+          </div>
+        ) : (
+          <div className="bg-amber-50/90 dark:bg-amber-950/30 border border-amber-300/80 dark:border-amber-800/60 rounded-2xl p-3.5 text-xs space-y-2">
+            <div className="flex items-start gap-2.5">
+              <div className="w-6 h-6 rounded-lg bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 flex items-center justify-center flex-shrink-0 mt-0.5">
+                <AlertCircle className="w-4 h-4" />
+              </div>
+              <div className="space-y-1">
+                <p className="font-bold text-amber-900 dark:text-amber-200 text-xs">
+                  Not a valid semester with subjects: {courseName} — Semester {semester}
+                </p>
+                <p className="text-amber-800/90 dark:text-amber-300/90 text-[11px] leading-relaxed">
+                  There are currently no active subjects or timetable configured for Semester {semester} of {courseName}. Please choose a semester with active subjects to complete registration.
+                </p>
+                {selectedCourseObj?.defaultSemester &&
+                  selectedCourseObj.defaultSemester !== semester &&
+                  (selectedCourseObj.subjectsBySemester?.[selectedCourseObj.defaultSemester]?.length ?? 0) > 0 && (
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setSemester(selectedCourseObj.defaultSemester)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs transition shadow-sm"
+                      >
+                        <span>
+                          Switch to Semester {selectedCourseObj.defaultSemester} (
+                          {selectedCourseObj.subjectsBySemester[selectedCourseObj.defaultSemester]?.length} subjects available)
+                        </span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+              </div>
+            </div>
           </div>
         )}
 
@@ -474,7 +582,7 @@ function StudentRegistrationContent() {
         {/* Submit Button */}
         <button
           type="submit"
-          disabled={submitting}
+          disabled={submitting || currentSemesterSubjects.length === 0}
           className="w-full mt-2 py-3 px-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold rounded-2xl transition shadow-lg flex items-center justify-center gap-2 disabled:opacity-50 text-sm"
         >
           {submitting ? (

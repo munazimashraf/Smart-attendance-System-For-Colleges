@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
+import { syncStudentCourseEnrollments } from "@/lib/sync-timetable";
 
 export const dynamic = "force-dynamic";
 
@@ -32,27 +33,7 @@ export async function POST(_request: NextRequest) {
         data: { isActive: true },
       });
 
-      const courseName = student.subject || "MCA / MIT";
-      const courseClasses = await prisma.class.findMany({
-        where: { name: courseName },
-        select: { id: true },
-      });
-
-      for (const cls of courseClasses) {
-        await prisma.studentClass.upsert({
-          where: {
-            studentId_classId: {
-              studentId: student.id,
-              classId: cls.id,
-            },
-          },
-          create: {
-            studentId: student.id,
-            classId: cls.id,
-          },
-          update: {},
-        });
-      }
+      await syncStudentCourseEnrollments(student.id);
       approvedCount++;
     }
 
