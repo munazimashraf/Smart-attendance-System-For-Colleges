@@ -196,6 +196,7 @@ export default function HODDashboard() {
               {[
                 { id: "MCA_SEM3", label: "MCA 3rd" },
                 { id: "MIT_SEM3", label: "MIT 3rd" },
+                { id: "FYUGP_SEM3", label: "FYUGP 3rd" },
                 { id: "FYUGP_SEM5", label: "FYUGP 5th" },
                 { id: "MCA_SEM1", label: "MCA/MIT 1st" },
               ].map((c) => (

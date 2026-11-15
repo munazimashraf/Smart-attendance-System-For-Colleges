@@ -12,6 +12,7 @@ import {
   syncAllTimetablesToDatabase,
   ensureMcaSem3ClassesInDatabase,
   ensureMitSem3ClassesInDatabase,
+  ensureFyugpSem3ClassesInDatabase,
   ensureFyugpSem5ClassesInDatabase,
   getCanonicalCourse,
 } from "@/lib/sync-timetable";
@@ -83,6 +84,9 @@ export async function GET(request: NextRequest) {
           } else if (userEnrolledCourse === "MIT 3rd Sem") {
             userEnrolledCourse = "MIT";
             userEnrolledSemester = 3;
+          } else if (userEnrolledCourse === "FYUGP 3rd Sem") {
+            userEnrolledCourse = "FYUGP";
+            userEnrolledSemester = 3;
           } else if (userEnrolledCourse === "FYUGP 5th Sem") {
             userEnrolledCourse = "FYUGP";
             userEnrolledSemester = 5;
@@ -134,6 +138,9 @@ export async function GET(request: NextRequest) {
       } else if (courseIdParam === "MIT_SEM3") {
         selectedCourse = "MIT";
         selectedSemester = 3;
+      } else if (courseIdParam === "FYUGP_SEM3") {
+        selectedCourse = "FYUGP";
+        selectedSemester = 3;
       } else if (courseIdParam === "FYUGP_SEM5") {
         selectedCourse = "FYUGP";
         selectedSemester = 5;
@@ -157,6 +164,8 @@ export async function GET(request: NextRequest) {
       await ensureMcaSem3ClassesInDatabase().catch(() => {});
     } else if (selectedCourse === "MIT" && selectedSemester === 3) {
       await ensureMitSem3ClassesInDatabase().catch(() => {});
+    } else if (selectedCourse === "FYUGP" && selectedSemester === 3) {
+      await ensureFyugpSem3ClassesInDatabase().catch(() => {});
     } else if (selectedCourse === "FYUGP" && selectedSemester === 5) {
       await ensureFyugpSem5ClassesInDatabase().catch(() => {});
     }
@@ -321,6 +330,7 @@ export async function GET(request: NextRequest) {
       availablePresets: [
         { id: "MCA_SEM3", courseName: "MCA", semester: 3, label: "MCA — Semester 3rd (Autumn 2026 Official)", isOfficial: true },
         { id: "MIT_SEM3", courseName: "MIT", semester: 3, label: "MIT — Semester 3rd (Autumn 2026 Official)", isOfficial: true },
+        { id: "FYUGP_SEM3", courseName: "FYUGP", semester: 3, label: "FYUGP — Semester 3rd (Autumn 2026 Official)", isOfficial: true },
         { id: "FYUGP_SEM5", courseName: "FYUGP", semester: 5, label: "FYUGP — Semester 5th (Autumn 2026 Official)", isOfficial: true },
         { id: "MCA_SEM1", courseName: "MCA / MIT", semester: 1, label: "MCA / MIT — Semester 1st", isOfficial: false },
       ],
@@ -339,6 +349,7 @@ export async function GET(request: NextRequest) {
       availablePresets: [
         { id: "MCA_SEM3", courseName: "MCA", semester: 3, label: "MCA — Semester 3rd (Autumn 2026 Official)", isOfficial: true },
         { id: "MIT_SEM3", courseName: "MIT", semester: 3, label: "MIT — Semester 3rd (Autumn 2026 Official)", isOfficial: true },
+        { id: "FYUGP_SEM3", courseName: "FYUGP", semester: 3, label: "FYUGP — Semester 3rd (Autumn 2026 Official)", isOfficial: true },
         { id: "FYUGP_SEM5", courseName: "FYUGP", semester: 5, label: "FYUGP — Semester 5th (Autumn 2026 Official)", isOfficial: true },
         { id: "MCA_SEM1", courseName: "MCA / MIT", semester: 1, label: "MCA / MIT — Semester 1st", isOfficial: false },
       ],

@@ -613,7 +613,161 @@ export const MCA_SEM1_TIMETABLE: CourseTimetable = {
 };
 
 // ============================================================================
-// 4. FYUGP — SEMESTER 5TH OFFICIAL TIMETABLE (Autumn 2026)
+// 4. FYUGP — SEMESTER 3RD OFFICIAL TIMETABLE (Autumn 2026)
+// ============================================================================
+export const FYUGP_SEM3_TIMETABLE: CourseTimetable = {
+  id: "FYUGP_SEM3",
+  courseName: "FYUGP",
+  semester: 3,
+  section: "A",
+  title: "Class Timetable — FYUGP, Semester 3rd",
+  subtitle: "Autumn – 2026 — issued for the guidance of faculty and students.",
+  department: "Computer Science",
+  periods: CS_DEPARTMENT_PERIODS,
+  days: [
+    {
+      day: "Mon",
+      dayName: "Monday",
+      dayOfWeek: 1,
+      slots: [
+        {
+          period: 1,
+          subject: "Data Structures-CS",
+          teacher: "Prof Javaid Iqbal Bhat",
+          room: "Lab 2(DoCS)",
+          isLab: true,
+        },
+        {
+          period: 4,
+          subject: "Principles of AI(CS/GST)",
+          teacher: "Dr Tabasum Majeed",
+          room: "R-412 AB-XI",
+        },
+        { period: "LUNCH", subject: "LUNCH", isLunch: true },
+        {
+          period: 5,
+          subject: "Data Structures-AI",
+          teacher: "Prof Javaid Iqbal Bhat",
+          room: "Sp Room-2 AB IV",
+        },
+        {
+          period: 7,
+          subject: "Operating System",
+          teacher: "Dr Shabana N. Rasool",
+          room: "R-412 AB-XI",
+        },
+      ],
+    },
+    {
+      day: "Tue",
+      dayName: "Tuesday",
+      dayOfWeek: 2,
+      slots: [
+        {
+          period: 1,
+          subject: "Data Structures-CS",
+          teacher: "Prof Javaid Iqbal Bhat",
+          room: "Lab 2(DoCS)",
+        },
+        {
+          period: 4,
+          subject: "Data Structures-AI",
+          teacher: "Prof Javaid Iqbal Bhat",
+          room: "Lab 2(DoCS)",
+        },
+        { period: "LUNCH", subject: "LUNCH", isLunch: true },
+        {
+          period: 5,
+          subject: "Principles of AI(CS/GST)",
+          teacher: "Dr Tabasum Majeed",
+          room: "R-412 AB-XI",
+        },
+        {
+          period: 6,
+          subject: "Operating System",
+          teacher: "Dr Shabana N. Rasool",
+          room: "R-412 AB-XI",
+        },
+      ],
+    },
+    {
+      day: "Wed",
+      dayName: "Wednesday",
+      dayOfWeek: 3,
+      slots: [
+        { period: "LUNCH", subject: "LUNCH", isLunch: true },
+        {
+          period: 5,
+          subject: "Operating System",
+          teacher: "Dr Shabana N. Rasool",
+          room: "R-412 AB-XI",
+        },
+      ],
+    },
+    {
+      day: "Thu",
+      dayName: "Thursday",
+      dayOfWeek: 4,
+      slots: [
+        {
+          period: 1,
+          subject: "Principles of AI(CS/GST)",
+          teacher: "Dr Tabasum Majeed",
+          room: "R-412 AB-XI",
+        },
+        {
+          period: 3,
+          subject: "Data Structures-CS",
+          teacher: "Prof Javaid Iqbal Bhat",
+          room: "Sp Room-2 AB IV",
+        },
+        {
+          period: 4,
+          subject: "Data Structures-AI",
+          teacher: "Prof Javaid Iqbal Bhat",
+          room: "Sp Room-2 AB IV",
+        },
+        { period: "LUNCH", subject: "LUNCH", isLunch: true },
+        {
+          period: 5,
+          subject: "Operating System",
+          teacher: "Dr Shabana N. Rasool",
+          room: "R-412 AB-XI",
+        },
+      ],
+    },
+    {
+      day: "Fri",
+      dayName: "Friday",
+      dayOfWeek: 5,
+      slots: [
+        {
+          period: 2,
+          subject: "Data Structures-AI",
+          teacher: "Prof Javaid Iqbal Bhat",
+          room: "DOCS Lab",
+          isLab: true,
+        },
+        { period: "LUNCH", subject: "LUNCH", isLunch: true },
+        {
+          period: 5,
+          subject: "Principles of AI(CS/GST)",
+          teacher: "Dr Tabasum Majeed",
+          room: "R-412 AB-XI",
+        },
+        {
+          period: 6,
+          subject: "Data Structures-CS",
+          teacher: "Prof Javaid Iqbal Bhat",
+          room: "Sp Room-2 AB IV",
+        },
+      ],
+    },
+  ],
+};
+
+// ============================================================================
+// 5. FYUGP — SEMESTER 5TH OFFICIAL TIMETABLE (Autumn 2026)
 // ============================================================================
 export const FYUGP_SEM5_TIMETABLE: CourseTimetable = {
   id: "FYUGP_SEM5",
@@ -704,6 +858,7 @@ export const FYUGP_SEM5_TIMETABLE: CourseTimetable = {
 export const ALL_COURSE_TIMETABLES: CourseTimetable[] = [
   MCA_SEM3_TIMETABLE,
   MIT_SEM3_TIMETABLE,
+  FYUGP_SEM3_TIMETABLE,
   FYUGP_SEM5_TIMETABLE,
   MCA_SEM1_TIMETABLE,
 ];
@@ -712,6 +867,11 @@ export const ALL_COURSE_TIMETABLES: CourseTimetable[] = [
 export function findCourseTimetable(courseName: string, semester: number): CourseTimetable | null {
   const cleanCourse = courseName.trim().toLowerCase();
   
+  // FYUGP 3rd Sem
+  if (cleanCourse.includes("fyugp") && semester === 3) {
+    return FYUGP_SEM3_TIMETABLE;
+  }
+
   // FYUGP 5th Sem
   if (cleanCourse.includes("fyugp") && semester === 5) {
     return FYUGP_SEM5_TIMETABLE;

@@ -141,6 +141,7 @@ export default function TimetablePage() {
 
   const isMcaSem3 = (selectedCourse === "MCA" || selectedCourse === "MCA 3rd Sem") && selectedSemester === 3;
   const isMitSem3 = selectedCourse === "MIT" && selectedSemester === 3;
+  const isFyugpSem3 = selectedCourse === "FYUGP" && selectedSemester === 3;
   const isFyugpSem5 = selectedCourse === "FYUGP" && selectedSemester === 5;
   const isMcaMitSem1 = (selectedCourse === "MCA / MIT" || selectedCourse === "MCA") && selectedSemester === 1;
 
@@ -322,6 +323,22 @@ export default function TimetablePage() {
               <span>MIT (Semester 3rd)</span>
               <span className={`text-[9px] px-1.5 py-0.2 rounded font-black ${
                 isMitSem3 ? "bg-white/20 text-white" : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+              }`}>
+                Autumn 2026
+              </span>
+            </button>
+
+            <button
+              onClick={() => handleSelectPreset("FYUGP", 3)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                isFyugpSem3
+                  ? "bg-blue-600 text-white shadow-sm"
+                  : "bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-slate-700"
+              }`}
+            >
+              <span>FYUGP (Semester 3rd)</span>
+              <span className={`text-[9px] px-1.5 py-0.2 rounded font-black ${
+                isFyugpSem3 ? "bg-white/20 text-white" : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
               }`}>
                 Autumn 2026
               </span>

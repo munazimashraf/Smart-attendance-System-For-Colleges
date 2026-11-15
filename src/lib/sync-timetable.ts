@@ -4,6 +4,7 @@ import { timeOnly } from "@/lib/timetable";
 import {
   MCA_SEM3_TIMETABLE,
   MIT_SEM3_TIMETABLE,
+  FYUGP_SEM3_TIMETABLE,
   FYUGP_SEM5_TIMETABLE,
   MCA_SEM1_TIMETABLE,
   CourseTimetable,
@@ -28,6 +29,10 @@ export const ALL_TEACHERS = [
   { firstName: "Dr. Najmu", lastName: "Nissa", email: "najmu.nissa@iust.ac.in", department: "Computer Science", subject: "Data Analytics" },
   { firstName: "Dr. Syed Mohsin", lastName: "Saif", email: "mohsin.saif@iust.ac.in", department: "Computer Science", subject: "Computer Networks" },
   { firstName: "Faculty", lastName: "from CAI", email: "cai.faculty@iust.ac.in", department: "Computer Science", subject: "Deep Learning" },
+
+  // Teachers (from FYUGP Sem 3)
+  { firstName: "Prof. Javaid Iqbal", lastName: "Bhat", email: "javaid.bhat@iust.ac.in", department: "Computer Science", subject: "Data Structures" },
+  { firstName: "Dr. Tabasum", lastName: "Majeed", email: "tabasum.majeed@iust.ac.in", department: "Computer Science", subject: "Principles of AI" },
 ];
 
 export async function ensureAllTeachersExist(): Promise<Map<string, string>> {
@@ -265,7 +270,10 @@ export async function syncAllTimetablesToDatabase() {
   // Sync MIT (Autumn 2026 Official)
   const resMit3 = await syncSingleCourseTimetable(MIT_SEM3_TIMETABLE, teacherMap, "MIT");
 
-  // Sync FYUGP (Autumn 2026 Official)
+  // Sync FYUGP (Autumn 2026 Official Sem 3)
+  const resFyugp3 = await syncSingleCourseTimetable(FYUGP_SEM3_TIMETABLE, teacherMap, "FYUGP");
+
+  // Sync FYUGP (Autumn 2026 Official Sem 5)
   const resFyugp5 = await syncSingleCourseTimetable(FYUGP_SEM5_TIMETABLE, teacherMap, "FYUGP");
 
   // Sync MCA (Semester 1st)
@@ -274,10 +282,11 @@ export async function syncAllTimetablesToDatabase() {
   return {
     mcaSem3: resSem3,
     mitSem3: resMit3,
+    fyugpSem3: resFyugp3,
     fyugpSem5: resFyugp5,
     mcaSem1: resSem1,
-    totalClasses: resSem3.classesCount + resMit3.classesCount + resFyugp5.classesCount + resSem1.classesCount,
-    totalSlots: resSem3.slotsCount + resMit3.slotsCount + resFyugp5.slotsCount + resSem1.slotsCount,
+    totalClasses: resSem3.classesCount + resMit3.classesCount + resFyugp3.classesCount + resFyugp5.classesCount + resSem1.classesCount,
+    totalSlots: resSem3.slotsCount + resMit3.slotsCount + resFyugp3.slotsCount + resFyugp5.slotsCount + resSem1.slotsCount,
   };
 }
 
@@ -289,7 +298,11 @@ export async function allotTimetableToCourse(targetCourseName: string) {
   let timetable = MCA_SEM3_TIMETABLE;
 
   if (upper.includes("FYUGP")) {
-    timetable = FYUGP_SEM5_TIMETABLE;
+    if (upper.includes("3") || upper.includes("THIRD")) {
+      timetable = FYUGP_SEM3_TIMETABLE;
+    } else {
+      timetable = FYUGP_SEM5_TIMETABLE;
+    }
   } else if (upper.includes("MIT") && (upper.includes("3") || upper.includes("THIRD"))) {
     timetable = MIT_SEM3_TIMETABLE;
   } else if (upper.includes("1") || upper.includes("FIRST")) {
@@ -302,7 +315,9 @@ export async function allotTimetableToCourse(targetCourseName: string) {
       where: { name: targetCourseName },
       select: { semester: true },
     });
-    if (sample?.semester === 5) {
+    if (sample?.semester === 3 && upper.includes("FYUGP")) {
+      timetable = FYUGP_SEM3_TIMETABLE;
+    } else if (sample?.semester === 5) {
       timetable = FYUGP_SEM5_TIMETABLE;
     } else if (sample?.semester === 1) {
       timetable = MCA_SEM1_TIMETABLE;
@@ -387,6 +402,40 @@ export async function ensureMitSem3ClassesInDatabase() {
   }
 }
 
+export async function ensureFyugpSem3ClassesInDatabase() {
+  try {
+    // 1. Check existing semester 3 classes for FYUGP
+    const existingFyugp = await prisma.class.findMany({
+      where: {
+        semester: 3,
+        name: "FYUGP",
+      },
+      select: { id: true, name: true, subject: true },
+    });
+
+    const existingCourseName = "FYUGP";
+
+    const existingClassIds = existingFyugp.map((c) => c.id);
+    let slotsCount = 0;
+    if (existingClassIds.length > 0) {
+      slotsCount = await prisma.timetable.count({
+        where: {
+          classId: { in: existingClassIds },
+          isActive: true,
+        },
+      });
+    }
+
+    // If fewer than 4 subjects OR fewer than 10 timetable slots, allot them now
+    if (existingFyugp.length < 4 || slotsCount < 10) {
+      const teacherMap = await ensureAllTeachersExist();
+      await syncSingleCourseTimetable(FYUGP_SEM3_TIMETABLE, teacherMap, existingCourseName);
+    }
+  } catch (err) {
+    console.warn("ensureFyugpSem3ClassesInDatabase error:", err);
+  }
+}
+
 export async function ensureFyugpSem5ClassesInDatabase() {
   try {
     // 1. Check existing semester 5 classes for FYUGP
@@ -460,6 +509,7 @@ export async function ensureAllCoursesClassesInDatabase() {
   await Promise.allSettled([
     ensureMcaSem3ClassesInDatabase(),
     ensureMitSem3ClassesInDatabase(),
+    ensureFyugpSem3ClassesInDatabase(),
     ensureFyugpSem5ClassesInDatabase(),
     ensureMcaSem1ClassesInDatabase(),
   ]);

@@ -5,6 +5,7 @@ import { ensureAllCoursesClassesInDatabase, getCanonicalCourse } from "@/lib/syn
 import {
   MCA_SEM3_TIMETABLE,
   MIT_SEM3_TIMETABLE,
+  FYUGP_SEM3_TIMETABLE,
   FYUGP_SEM5_TIMETABLE,
   MCA_SEM1_TIMETABLE,
 } from "@/lib/timetable-data";
@@ -63,7 +64,7 @@ const CANONICAL_COURSES = [
     initialSubjectsBySemester: {
       1: [],
       2: [],
-      3: [],
+      3: extractSubjectsFromTimetable(FYUGP_SEM3_TIMETABLE),
       4: [],
       5: extractSubjectsFromTimetable(FYUGP_SEM5_TIMETABLE),
       6: [],
