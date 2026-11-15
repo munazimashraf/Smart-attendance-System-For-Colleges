@@ -30,6 +30,7 @@ import {
   UserCheck,
   ArrowRightLeft,
   RefreshCw,
+  Calendar,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import axios from "axios";
@@ -93,6 +94,10 @@ function ManageUsersContent() {
   const [loadingPending, setLoadingPending] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [roleFilter, setRoleFilter] = useState("ALL");
+  const [courseFilter, setCourseFilter] = useState<string>(() => searchParams.get("course") || "ALL");
+  const [semesterFilter, setSemesterFilter] = useState<string>(
+    () => searchParams.get("sem") || searchParams.get("semester") || "ALL"
+  );
   const [currentTab, setCurrentTab] = useState<"ACTIVE" | "PENDING">("ACTIVE");
 
   // Registration QR Modal State
@@ -488,31 +493,226 @@ function ManageUsersContent() {
     }
   };
 
-  // Search filter
-  const filteredUsers = users.filter((user) => {
-    const s = searchTerm.toLowerCase();
-    const fullName = `${user.firstName} ${user.lastName}`.toLowerCase();
-    const email = user.email.toLowerCase();
-    const rollNo = (user.registrationNumber || "").toLowerCase();
-    const dept = (user.department || "").toLowerCase();
-    const studentClassesStr = (user.studentClasses || [])
-      .map((sc) => `${sc.class.name} ${sc.class.subject}`)
-      .join(" ")
-      .toLowerCase();
-    const teacherClassesStr = (user.teacherClasses || [])
-      .map((tc) => `${tc.name} ${tc.subject}`)
-      .join(" ")
-      .toLowerCase();
+  // Helper to get canonical course name from a user
+  const getUserCanonicalCourse = (u: User | PendingStudent | { subject?: string | null; name?: string }): string => {
+    const raw = (u as any).subject || (u as any).name || "";
+    if (raw) {
+      const upper = raw.trim().toUpperCase();
+      if (upper.includes("FYUGP")) return "FYUGP";
+      if (upper.includes("MCA / MIT") || upper.includes("MCA/MIT") || (upper.includes("MCA") && upper.includes("MIT"))) return "MCA / MIT";
+      if (upper.includes("MIT")) return "MIT";
+      if (upper.includes("MCA")) return "MCA";
+      if (upper !== "") return raw.trim();
+    }
+    if ("studentClasses" in u && u.studentClasses && u.studentClasses.length > 0) {
+      for (const sc of u.studentClasses) {
+        if (sc.class?.name) {
+          const upper = sc.class.name.trim().toUpperCase();
+          if (upper.includes("FYUGP")) return "FYUGP";
+          if (upper.includes("MCA / MIT") || upper.includes("MCA/MIT") || (upper.includes("MCA") && upper.includes("MIT"))) return "MCA / MIT";
+          if (upper.includes("MIT")) return "MIT";
+          if (upper.includes("MCA")) return "MCA";
+          return sc.class.name.trim();
+        }
+      }
+    }
+    if ("teacherClasses" in u && u.teacherClasses && u.teacherClasses.length > 0) {
+      for (const tc of u.teacherClasses) {
+        if (tc.name) {
+          const upper = tc.name.trim().toUpperCase();
+          if (upper.includes("FYUGP")) return "FYUGP";
+          if (upper.includes("MCA / MIT") || upper.includes("MCA/MIT") || (upper.includes("MCA") && upper.includes("MIT"))) return "MCA / MIT";
+          if (upper.includes("MIT")) return "MIT";
+          if (upper.includes("MCA")) return "MCA";
+          return tc.name.trim();
+        }
+      }
+    }
+    return "";
+  };
 
-    return (
-      fullName.includes(s) ||
-      email.includes(s) ||
-      rollNo.includes(s) ||
-      dept.includes(s) ||
-      studentClassesStr.includes(s) ||
-      teacherClassesStr.includes(s)
-    );
-  });
+  // Helper to get semester number from a user
+  const getUserSemester = (u: User | PendingStudent): number | null => {
+    if (u.semester !== undefined && u.semester !== null && Number(u.semester) > 0) {
+      return Number(u.semester);
+    }
+    if ("studentClasses" in u && u.studentClasses && u.studentClasses.length > 0) {
+      for (const sc of u.studentClasses) {
+        if (sc.class?.semester) return Number(sc.class.semester);
+      }
+    }
+    if ("teacherClasses" in u && u.teacherClasses && u.teacherClasses.length > 0) {
+      for (const tc of u.teacherClasses) {
+        if (tc.semester) return Number(tc.semester);
+      }
+    }
+    return null;
+  };
+
+  // Available Course options (canonical + dynamic)
+  const availableCourseOptions = useMemo(() => {
+    const list = ["MCA", "MIT", "FYUGP", "MCA / MIT"];
+    const set = new Set<string>(list);
+    users.forEach((u) => {
+      const c = getUserCanonicalCourse(u);
+      if (c && c !== "UNKNOWN") set.add(c);
+    });
+    availableClasses.forEach((c) => {
+      if (c.name) {
+        const canonical = getUserCanonicalCourse({ subject: c.name } as any);
+        if (canonical && canonical !== "UNKNOWN") set.add(canonical);
+      }
+    });
+    return Array.from(set);
+  }, [users, availableClasses]);
+
+  // Available Semester options depending on selected course
+  const availableSemesterOptions = useMemo(() => {
+    if (courseFilter === "MCA" || courseFilter === "MIT") {
+      return [1, 2, 3, 4];
+    }
+    if (courseFilter === "MCA / MIT") {
+      return [1];
+    }
+    if (courseFilter === "FYUGP") {
+      return [1, 2, 3, 4, 5, 6, 7, 8];
+    }
+    return [1, 2, 3, 4, 5, 6, 7, 8];
+  }, [courseFilter]);
+
+  const handleCourseFilterChange = (newCourse: string) => {
+    setCourseFilter(newCourse);
+    if (semesterFilter !== "ALL") {
+      const semNum = Number(semesterFilter);
+      if (newCourse === "MCA" || newCourse === "MIT") {
+        if (semNum > 4) setSemesterFilter("ALL");
+      } else if (newCourse === "MCA / MIT") {
+        if (semNum > 1) setSemesterFilter("ALL");
+      }
+    }
+  };
+
+  const handleClearAllFilters = () => {
+    setSearchTerm("");
+    setCourseFilter("ALL");
+    setSemesterFilter("ALL");
+    setRoleFilter("ALL");
+  };
+
+  const hasActiveFilters =
+    searchTerm.trim() !== "" ||
+    courseFilter !== "ALL" ||
+    semesterFilter !== "ALL" ||
+    roleFilter !== "ALL";
+
+  // Filtered users considering Search, Role, Course, and Semester
+  const filteredUsers = useMemo(() => {
+    return users.filter((user) => {
+      // 1. Role filter
+      if (roleFilter !== "ALL" && user.role !== roleFilter) {
+        return false;
+      }
+
+      // 2. Course filter
+      if (courseFilter !== "ALL") {
+        const userCourse = getUserCanonicalCourse(user);
+        const matchesUserCourse = userCourse.toUpperCase() === courseFilter.toUpperCase();
+
+        const matchesStudentClass = (user.studentClasses || []).some((sc) => {
+          const cName = getUserCanonicalCourse({ subject: sc.class.name } as any);
+          return cName.toUpperCase() === courseFilter.toUpperCase();
+        });
+
+        const matchesTeacherClass = (user.teacherClasses || []).some((tc) => {
+          const cName = getUserCanonicalCourse({ subject: tc.name } as any);
+          return cName.toUpperCase() === courseFilter.toUpperCase();
+        });
+
+        if (!matchesUserCourse && !matchesStudentClass && !matchesTeacherClass) {
+          return false;
+        }
+      }
+
+      // 3. Semester filter
+      if (semesterFilter !== "ALL") {
+        const targetSem = Number(semesterFilter);
+        const userSem = getUserSemester(user);
+        const matchesUserSem = userSem === targetSem;
+
+        const matchesStudentClassSem = (user.studentClasses || []).some(
+          (sc) => Number(sc.class.semester) === targetSem
+        );
+
+        const matchesTeacherClassSem = (user.teacherClasses || []).some(
+          (tc) => Number(tc.semester) === targetSem
+        );
+
+        if (!matchesUserSem && !matchesStudentClassSem && !matchesTeacherClassSem) {
+          return false;
+        }
+      }
+
+      // 4. Search query
+      if (searchTerm.trim()) {
+        const s = searchTerm.toLowerCase();
+        const fullName = `${user.firstName} ${user.lastName}`.toLowerCase();
+        const email = user.email.toLowerCase();
+        const rollNo = (user.registrationNumber || "").toLowerCase();
+        const dept = (user.department || "").toLowerCase();
+        const userCourse = getUserCanonicalCourse(user).toLowerCase();
+        const studentClassesStr = (user.studentClasses || [])
+          .map((sc) => `${sc.class.name} ${sc.class.subject} sem ${sc.class.semester}`)
+          .join(" ")
+          .toLowerCase();
+        const teacherClassesStr = (user.teacherClasses || [])
+          .map((tc) => `${tc.name} ${tc.subject} sem ${tc.semester}`)
+          .join(" ")
+          .toLowerCase();
+
+        return (
+          fullName.includes(s) ||
+          email.includes(s) ||
+          rollNo.includes(s) ||
+          dept.includes(s) ||
+          userCourse.includes(s) ||
+          studentClassesStr.includes(s) ||
+          teacherClassesStr.includes(s)
+        );
+      }
+
+      return true;
+    });
+  }, [users, roleFilter, courseFilter, semesterFilter, searchTerm]);
+
+  // Filtered pending student requests
+  const filteredPendingStudents = useMemo(() => {
+    return pendingStudents.filter((student) => {
+      if (courseFilter !== "ALL") {
+        const c = getUserCanonicalCourse(student);
+        if (c.toUpperCase() !== courseFilter.toUpperCase()) return false;
+      }
+      if (semesterFilter !== "ALL") {
+        const s = getUserSemester(student) || 1;
+        if (s !== Number(semesterFilter)) return false;
+      }
+      if (searchTerm.trim()) {
+        const s = searchTerm.toLowerCase();
+        const fullName = `${student.firstName} ${student.lastName}`.toLowerCase();
+        const email = student.email.toLowerCase();
+        const rollNo = (student.registrationNumber || "").toLowerCase();
+        const dept = (student.department || "").toLowerCase();
+        const course = (student.subject || "").toLowerCase();
+        return (
+          fullName.includes(s) ||
+          email.includes(s) ||
+          rollNo.includes(s) ||
+          dept.includes(s) ||
+          course.includes(s)
+        );
+      }
+      return true;
+    });
+  }, [pendingStudents, courseFilter, semesterFilter, searchTerm]);
 
   const studentCount = users.filter((u) => u.role === "STUDENT").length;
   const teacherCount = users.filter((u) => u.role === "TEACHER").length;
@@ -671,7 +871,7 @@ function ManageUsersContent() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100 dark:divide-gray-800/80">
-                      {pendingStudents.map((student) => (
+                      {filteredPendingStudents.map((student) => (
                         <tr
                           key={student.id}
                           className="hover:bg-amber-50/40 dark:hover:bg-slate-800/40 transition"
@@ -788,38 +988,154 @@ function ManageUsersContent() {
         {currentTab === "ACTIVE" && (
           <div className="space-y-4">
             {/* Filter Controls & Search */}
-            <div className="bg-white dark:bg-slate-900 p-4 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800 flex flex-col sm:flex-row gap-3 justify-between items-center">
-              <div className="relative w-full sm:w-96">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                <input
-                  type="text"
-                  placeholder="Search by name, roll no, email, course..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 border border-gray-200 dark:border-gray-700 rounded-xl dark:bg-slate-800 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-
-              <div className="flex items-center gap-2 w-full sm:w-auto">
-                <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider whitespace-nowrap">
-                  Role:
-                </span>
-                <div className="inline-flex rounded-xl bg-gray-100 dark:bg-slate-800 p-1">
-                  {["ALL", "STUDENT", "TEACHER"].map((r) => (
+            <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 space-y-3">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                {/* Search Bar */}
+                <div className="relative flex-1 min-w-[240px]">
+                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                  <input
+                    type="text"
+                    placeholder="Search by name, roll no, email, course, subject..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="w-full pl-10 pr-8 py-2 border border-gray-200 dark:border-gray-700 rounded-xl dark:bg-slate-800 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                  {searchTerm && (
                     <button
-                      key={r}
-                      onClick={() => setRoleFilter(r)}
-                      className={`px-3 py-1.5 text-xs font-bold rounded-lg transition ${
-                        roleFilter === r
-                          ? "bg-white dark:bg-slate-700 text-blue-600 dark:text-white shadow-sm"
-                          : "text-gray-600 dark:text-gray-400 hover:text-gray-900"
-                      }`}
+                      onClick={() => setSearchTerm("")}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-0.5 cursor-pointer"
+                      title="Clear search"
                     >
-                      {r === "ALL" ? "All Users" : r === "STUDENT" ? "Students" : "Teachers"}
+                      <X className="w-3.5 h-3.5" />
                     </button>
-                  ))}
+                  )}
+                </div>
+
+                {/* Filters: Course, Semester & Role */}
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* Course Filter Dropdown */}
+                  <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 border border-gray-200 dark:border-gray-700 rounded-xl px-3 py-1.5">
+                    <GraduationCap className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                      Course:
+                    </span>
+                    <select
+                      value={courseFilter}
+                      onChange={(e) => handleCourseFilterChange(e.target.value)}
+                      className="bg-transparent text-xs font-bold text-gray-900 dark:text-white focus:outline-none cursor-pointer pr-1"
+                    >
+                      <option value="ALL" className="dark:bg-slate-800">All Courses</option>
+                      {availableCourseOptions.map((c) => (
+                        <option key={c} value={c} className="dark:bg-slate-800">
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Semester Filter Dropdown */}
+                  <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 border border-gray-200 dark:border-gray-700 rounded-xl px-3 py-1.5">
+                    <Calendar className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                      Sem:
+                    </span>
+                    <select
+                      value={semesterFilter}
+                      onChange={(e) => setSemesterFilter(e.target.value)}
+                      className="bg-transparent text-xs font-bold text-gray-900 dark:text-white focus:outline-none cursor-pointer pr-1"
+                    >
+                      <option value="ALL" className="dark:bg-slate-800">All Semesters</option>
+                      {availableSemesterOptions.map((sem) => (
+                        <option key={sem} value={String(sem)} className="dark:bg-slate-800">
+                          Semester {sem === 1 ? "1st" : sem === 2 ? "2nd" : sem === 3 ? "3rd" : `${sem}th`}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Role Switcher */}
+                  <div className="inline-flex rounded-xl bg-gray-100 dark:bg-slate-800 p-1">
+                    {["ALL", "STUDENT", "TEACHER"].map((r) => (
+                      <button
+                        key={r}
+                        onClick={() => setRoleFilter(r)}
+                        className={`px-3 py-1.5 text-xs font-bold rounded-lg transition cursor-pointer ${
+                          roleFilter === r
+                            ? "bg-white dark:bg-slate-700 text-blue-600 dark:text-white shadow-sm"
+                            : "text-gray-600 dark:text-gray-400 hover:text-gray-900"
+                        }`}
+                      >
+                        {r === "ALL" ? "All Users" : r === "STUDENT" ? "Students" : "Teachers"}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Reset Filters */}
+                  {hasActiveFilters && (
+                    <button
+                      onClick={handleClearAllFilters}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-xl transition cursor-pointer"
+                      title="Reset all filters"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>Reset</span>
+                    </button>
+                  )}
                 </div>
               </div>
+
+              {/* Active Filter Badges Bar */}
+              {(hasActiveFilters || filteredUsers.length !== users.length) && (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100 dark:border-gray-800 text-xs">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] text-gray-500 dark:text-gray-400 font-medium">
+                      Showing <strong className="text-gray-900 dark:text-white">{filteredUsers.length}</strong> of {users.length} users:
+                    </span>
+                    {courseFilter !== "ALL" && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 font-bold text-[11px]">
+                        Course: {courseFilter}
+                        <button
+                          onClick={() => setCourseFilter("ALL")}
+                          className="hover:text-blue-900 ml-0.5 font-black cursor-pointer"
+                          title="Remove course filter"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    )}
+                    {semesterFilter !== "ALL" && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 font-bold text-[11px]">
+                        Semester {semesterFilter}
+                        <button
+                          onClick={() => setSemesterFilter("ALL")}
+                          className="hover:text-indigo-900 ml-0.5 font-black cursor-pointer"
+                          title="Remove semester filter"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    )}
+                    {roleFilter !== "ALL" && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-purple-50 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300 font-bold text-[11px]">
+                        Role: {roleFilter === "STUDENT" ? "Students" : "Teachers"}
+                        <button
+                          onClick={() => setRoleFilter("ALL")}
+                          className="hover:text-purple-900 ml-0.5 font-black cursor-pointer"
+                          title="Remove role filter"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    )}
+                  </div>
+
+                  {filteredUsers.length === 0 && (
+                    <span className="text-amber-600 dark:text-amber-400 text-xs font-semibold">
+                      No users match the selected course & semester criteria.
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Users Table */}
@@ -842,7 +1158,7 @@ function ManageUsersContent() {
                         <th className="px-5 py-3.5">User & Roll No</th>
                         <th className="px-5 py-3.5">Role</th>
                         <th className="px-5 py-3.5">Contact / Email</th>
-                        <th className="px-5 py-3.5">Department</th>
+                        <th className="px-5 py-3.5">Department & Course</th>
                         <th className="px-5 py-3.5">Allotted Classes & Subjects</th>
                         <th className="px-5 py-3.5 text-right">Actions</th>
                       </tr>
@@ -851,6 +1167,8 @@ function ManageUsersContent() {
                       {filteredUsers.map((user) => {
                         const studentClasses = user.studentClasses || [];
                         const teacherClasses = user.teacherClasses || [];
+                        const userCourse = getUserCanonicalCourse(user);
+                        const userSem = getUserSemester(user);
 
                         return (
                           <tr
@@ -904,14 +1222,25 @@ function ManageUsersContent() {
                               )}
                             </td>
 
-                            {/* Department */}
+                            {/* Department, Course & Semester */}
                             <td className="px-5 py-4 whitespace-nowrap">
-                              <p className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                              <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">
                                 {user.department || "-"}
                               </p>
-                              {user.semester && (
-                                <p className="text-xs text-gray-400">Sem {user.semester}</p>
-                              )}
+                              <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                                {userCourse ? (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-blue-50 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 border border-blue-200/60 dark:border-blue-800/60">
+                                    {userCourse}
+                                  </span>
+                                ) : (
+                                  <span className="text-[11px] text-gray-400 italic">No Course</span>
+                                )}
+                                {userSem ? (
+                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-semibold bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-gray-300">
+                                    Sem {userSem}
+                                  </span>
+                                ) : null}
+                              </div>
                             </td>
 
                             {/* Allotted Classes / Subjects */}
