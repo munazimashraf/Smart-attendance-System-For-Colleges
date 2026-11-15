@@ -4,7 +4,7 @@ import { auth } from "@/lib/auth";
 import { writeFile, readFile, mkdir, unlink } from "fs/promises";
 import { existsSync } from "fs";
 import { join } from "path";
-import { OFFICIAL_TIMETABLE } from "@/lib/timetable-data";
+import { ALL_COURSE_TIMETABLES } from "@/lib/timetable-data";
 
 export const dynamic = "force-dynamic";
 
@@ -158,24 +158,37 @@ export async function GET(request: NextRequest) {
     const fallbackSlots: any[] = [];
 
     if (dbSlots.length === 0) {
-      for (const day of OFFICIAL_TIMETABLE.days) {
-        for (const slot of day.slots) {
-          if (!slot.isLunch && slot.teacher) {
-            const cleanT = slot.teacher.toLowerCase();
-            if (
-              teacherFullName.includes(cleanT) ||
-              cleanT.includes(teacherFullName) ||
-              cleanT.includes(teacher.firstName.toLowerCase())
-            ) {
-              fallbackSlots.push({
-                day: day.day,
-                dayName: day.dayName,
-                dayOfWeek: day.dayOfWeek,
-                period: slot.period,
-                subject: slot.subject,
-                room: slot.room || "R-24 AB-1",
-                isLab: !!slot.isLab,
-              });
+      for (const courseTt of ALL_COURSE_TIMETABLES) {
+        for (const day of courseTt.days) {
+          for (const slot of day.slots) {
+            if (slot.isLunch) continue;
+
+            const slotItems = slot.isSplit && slot.splitOptions
+              ? slot.splitOptions.map((o) => ({ teacher: o.teacher, subject: o.subject, room: o.room }))
+              : [{ teacher: slot.teacher, subject: slot.subject, room: slot.room }];
+
+            for (const item of slotItems) {
+              if (item.teacher) {
+                const cleanT = item.teacher.toLowerCase().replace(/^(dr\.?|prof\.?)\s+/i, "").trim();
+                const cleanTeacher = teacherFullName.replace(/^(dr\.?|prof\.?)\s+/i, "").trim();
+                if (
+                  cleanTeacher.includes(cleanT) ||
+                  cleanT.includes(cleanTeacher) ||
+                  cleanT.includes(teacher.firstName.toLowerCase().replace(/^(dr\.?|prof\.?)\s+/i, "").trim())
+                ) {
+                  fallbackSlots.push({
+                    course: courseTt.courseName,
+                    semester: courseTt.semester,
+                    day: day.day,
+                    dayName: day.dayName,
+                    dayOfWeek: day.dayOfWeek,
+                    period: slot.period,
+                    subject: item.subject,
+                    room: item.room || "R-24 AB-1",
+                    isLab: !!slot.isLab,
+                  });
+                }
+              }
             }
           }
         }
