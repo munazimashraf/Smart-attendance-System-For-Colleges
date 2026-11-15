@@ -1,5 +1,5 @@
 // Departmental Class Timetables
-// Includes MCA 3rd Semester (Official Autumn 2026) and MCA / MIT 1st Semester
+// Includes MCA 3rd Semester (Official Autumn 2026), MIT 3rd Semester, and MCA / MIT 1st Semester
 
 export interface TimetableSlotItem {
   period: number | string;
@@ -41,29 +41,33 @@ export interface CourseTimetable {
   days: DayScheduleItem[];
 }
 
+// Common Period Timings for IUST CS Department
+export const CS_DEPARTMENT_PERIODS: PeriodInfo[] = [
+  { period: 1, name: "Period 1", time: "9:40 AM - 10:30 AM", startTime: "09:40", endTime: "10:30" },
+  { period: 2, name: "Period 2", time: "10:30 AM - 11:20 AM", startTime: "10:30", endTime: "11:20" },
+  { period: 3, name: "Period 3", time: "11:20 AM - 12:10 PM", startTime: "11:20", endTime: "12:10" },
+  { period: 4, name: "Period 4", time: "12:10 PM - 1:00 PM", startTime: "12:10", endTime: "13:00" },
+  { period: "LUNCH", name: "Lunch Break", time: "1:00 PM - 1:55 PM", startTime: "13:00", endTime: "13:55", isLunch: true },
+  { period: 5, name: "Period 5", time: "1:55 PM - 2:45 PM", startTime: "13:55", endTime: "14:45" },
+  { period: 6, name: "Period 6", time: "2:45 PM - 3:35 PM", startTime: "14:45", endTime: "15:35" },
+  { period: 7, name: "Period 7", time: "3:35 PM - 4:25 PM", startTime: "15:35", endTime: "16:25" },
+  { period: "1-2", name: "Period 1 & 2 (LAB)", time: "9:40 AM - 11:20 AM", startTime: "09:40", endTime: "11:20", isLab: true },
+  { period: "2-3", name: "Period 2 & 3 (LAB)", time: "10:30 AM - 12:10 PM", startTime: "10:30", endTime: "12:10", isLab: true },
+  { period: "6-7", name: "Period 6 & 7 (LAB)", time: "2:45 PM - 4:25 PM", startTime: "14:45", endTime: "16:25", isLab: true },
+];
+
 // =========================================================================
 // 1. MCA SEMESTER 3rd (OFFICIAL TIMETABLE - AUTUMN 2026)
 // =========================================================================
 export const MCA_SEM3_TIMETABLE: CourseTimetable = {
   id: "MCA_SEM3",
-  courseName: "MCA 3rd Sem",
+  courseName: "MCA",
   semester: 3,
   section: "A",
   title: "Class Timetable — MCA, Semester 3rd",
   subtitle: "Autumn - 2026 — issued for the guidance of faculty and students.",
   department: "Computer Science",
-  periods: [
-    { period: 1, name: "Period 1", time: "9:40 AM - 10:30 AM", startTime: "09:40", endTime: "10:30" },
-    { period: 2, name: "Period 2", time: "10:30 AM - 11:20 AM", startTime: "10:30", endTime: "11:20" },
-    { period: 3, name: "Period 3", time: "11:20 AM - 12:10 PM", startTime: "11:20", endTime: "12:10" },
-    { period: 4, name: "Period 4", time: "12:10 PM - 1:00 PM", startTime: "12:10", endTime: "13:00" },
-    { period: "LUNCH", name: "Lunch Break", time: "1:00 PM - 1:55 PM", startTime: "13:00", endTime: "13:55", isLunch: true },
-    { period: 5, name: "Period 5", time: "1:55 PM - 2:45 PM", startTime: "13:55", endTime: "14:45" },
-    { period: 6, name: "Period 6", time: "2:45 PM - 3:35 PM", startTime: "14:45", endTime: "15:35" },
-    { period: 7, name: "Period 7", time: "3:35 PM - 4:25 PM", startTime: "15:35", endTime: "16:25" },
-    { period: "1-2", name: "Period 1 & 2 (LAB)", time: "9:40 AM - 11:20 AM", startTime: "09:40", endTime: "11:20", isLab: true },
-    { period: "2-3", name: "Period 2 & 3 (LAB)", time: "10:30 AM - 12:10 PM", startTime: "10:30", endTime: "12:10", isLab: true },
-  ],
+  periods: CS_DEPARTMENT_PERIODS,
   days: [
     {
       day: "Mon",
@@ -307,7 +311,248 @@ export const MCA_SEM3_TIMETABLE: CourseTimetable = {
 };
 
 // =========================================================================
-// 2. MCA / MIT SEMESTER 1st (PREVIOUS TIMETABLE)
+// 2. MIT SEMESTER 3rd (DEPARTMENTAL TIMETABLE - AUTUMN 2026)
+// =========================================================================
+export const MIT_SEM3_TIMETABLE: CourseTimetable = {
+  id: "MIT_SEM3",
+  courseName: "MIT",
+  semester: 3,
+  section: "A",
+  title: "Class Timetable — MIT, Semester 3rd",
+  subtitle: "Department of Computer Science — Academic Year 2026",
+  department: "Computer Science",
+  periods: CS_DEPARTMENT_PERIODS,
+  days: [
+    {
+      day: "Mon",
+      dayName: "Monday",
+      dayOfWeek: 1,
+      slots: [
+        {
+          period: "1-2",
+          subject: "Open Source Technologies (Lab)",
+          teacher: "Dr Naira Shah",
+          room: "Lab 1, DoCS",
+          isLab: true,
+        },
+        {
+          period: 3,
+          subject: "Data Communication & Networks",
+          teacher: "Prof. Rumaan Bashir",
+          room: "DoCS Lab1",
+        },
+        {
+          period: 4,
+          subject: "Full Stack Development",
+          teacher: "Dr Farooq Ayoub",
+          room: "R-24 AB-1",
+        },
+        { period: "LUNCH", subject: "LUNCH", isLunch: true },
+        {
+          period: 5,
+          subject: "Machine Learning",
+          teacher: "Dr Nawaz Ali Lone",
+          room: "R-24 AB-1",
+        },
+        {
+          period: 6,
+          subject: "Computer Networks",
+          teacher: "Dr Syed Mohsin Saif",
+          room: "R-24 AB-1",
+        },
+        {
+          period: 7,
+          subject: "Natural Language Processing",
+          teacher: "Dr Shimu Firdoos",
+          room: "R-24 AB-1",
+        },
+      ],
+    },
+    {
+      day: "Tue",
+      dayName: "Tuesday",
+      dayOfWeek: 2,
+      slots: [
+        {
+          period: 1,
+          subject: "Machine Learning",
+          teacher: "Dr Nawaz Ali Lone",
+          room: "DoCS Lab1",
+        },
+        {
+          period: "2-3",
+          subject: "Full Stack Development",
+          teacher: "Dr Farooq Ayoub",
+          room: "Lab 1, DoCS",
+          isLab: true,
+        },
+        {
+          period: 4,
+          subject: "Computer Networks",
+          teacher: "Dr Syed Mohsin Saif",
+          room: "R-24 AB-1",
+        },
+        { period: "LUNCH", subject: "LUNCH", isLunch: true },
+        {
+          period: 5,
+          subject: "Open Source Technologies",
+          teacher: "Dr Naira Shah",
+          room: "R-24 AB-1",
+        },
+        {
+          period: 6,
+          subject: "Data Communication & Networks",
+          teacher: "Prof. Rumaan Bashir",
+          room: "R-24 AB-1",
+        },
+        {
+          period: 7,
+          subject: "Bioinformatics",
+          teacher: "Dr Najmu Nissa",
+          room: "R-24 AB-1",
+        },
+      ],
+    },
+    {
+      day: "Wed",
+      dayName: "Wednesday",
+      dayOfWeek: 3,
+      slots: [
+        {
+          period: 1,
+          subject: "Data Communication & Networks",
+          teacher: "Prof. Rumaan Bashir",
+          room: "DoCS Lab1",
+        },
+        {
+          period: "2-3",
+          subject: "Machine Learning (Lab)",
+          teacher: "Dr Nawaz Ali Lone",
+          room: "DoCS Lab1",
+          isLab: true,
+        },
+        {
+          period: 4,
+          subject: "Full Stack Development",
+          teacher: "Dr Farooq Ayoub",
+          room: "R-24 AB-1",
+        },
+        { period: "LUNCH", subject: "LUNCH", isLunch: true },
+        {
+          period: 5,
+          subject: "Computer Networks",
+          teacher: "Dr Syed Mohsin Saif",
+          room: "R-24 AB-1",
+        },
+        {
+          period: 6,
+          subject: "Open Source Technologies",
+          teacher: "Dr Naira Shah",
+          room: "R-24 AB-1",
+        },
+        {
+          period: 7,
+          subject: "Natural Language Processing",
+          teacher: "Dr Shimu Firdoos",
+          room: "R-24 AB-1",
+        },
+      ],
+    },
+    {
+      day: "Thu",
+      dayName: "Thursday",
+      dayOfWeek: 4,
+      slots: [
+        {
+          period: "1-2",
+          subject: "Full Stack Development (Lab)",
+          teacher: "Dr Farooq Ayoub",
+          room: "Lab 1, DoCS",
+          isLab: true,
+        },
+        {
+          period: 3,
+          subject: "Machine Learning",
+          teacher: "Dr Nawaz Ali Lone",
+          room: "Lab 1, DoCS",
+        },
+        {
+          period: 4,
+          subject: "Computer Networks",
+          teacher: "Dr Syed Mohsin Saif",
+          room: "R-24 AB-1",
+        },
+        { period: "LUNCH", subject: "LUNCH", isLunch: true },
+        {
+          period: 5,
+          subject: "Bioinformatics",
+          teacher: "Dr Najmu Nissa",
+          room: "Sp Room-2 AB IV",
+        },
+        {
+          period: 6,
+          subject: "Data Communication & Networks",
+          teacher: "Prof. Rumaan Bashir",
+          room: "R-24 AB-1",
+        },
+        {
+          period: 7,
+          subject: "Open Source Technologies",
+          teacher: "Dr Naira Shah",
+          room: "R-24 AB-1",
+        },
+      ],
+    },
+    {
+      day: "Fri",
+      dayName: "Friday",
+      dayOfWeek: 5,
+      slots: [
+        {
+          period: "1-2",
+          subject: "Open Source Technologies",
+          teacher: "Dr Naira Shah",
+          room: "Lab 1, DoCS",
+          isLab: true,
+        },
+        {
+          period: 3,
+          subject: "Machine Learning",
+          teacher: "Dr Nawaz Ali Lone",
+          room: "DoCS Lab1",
+        },
+        {
+          period: 4,
+          subject: "Full Stack Development",
+          teacher: "Dr Farooq Ayoub",
+          room: "R-24 AB-1",
+        },
+        { period: "LUNCH", subject: "LUNCH", isLunch: true },
+        {
+          period: 5,
+          subject: "Natural Language Processing",
+          teacher: "Dr Shimu Firdoos",
+          room: "R-24 AB-1",
+        },
+        {
+          period: 6,
+          subject: "Computer Networks",
+          teacher: "Dr Syed Mohsin Saif",
+          room: "R-24 AB-1",
+        },
+        {
+          period: 7,
+          subject: "Data Communication & Networks",
+          teacher: "Prof. Rumaan Bashir",
+          room: "R-24 AB-1",
+        },
+      ],
+    },
+  ],
+};
+
+// =========================================================================
+// 3. MCA / MIT SEMESTER 1st (PREVIOUS TIMETABLE)
 // =========================================================================
 export const MCA_SEM1_TIMETABLE: CourseTimetable = {
   id: "MCA_SEM1",
@@ -317,15 +562,7 @@ export const MCA_SEM1_TIMETABLE: CourseTimetable = {
   title: "Class Timetable — MCA / MIT, Semester 1st",
   subtitle: "Department of Computer Science — Academic Year 2026",
   department: "Computer Science",
-  periods: [
-    { period: 1, name: "Period 1", time: "9:40 AM - 10:30 AM", startTime: "09:40", endTime: "10:30" },
-    { period: 2, name: "Period 2", time: "10:30 AM - 11:20 AM", startTime: "10:30", endTime: "11:20" },
-    { period: 3, name: "Period 3", time: "11:20 AM - 12:10 PM", startTime: "11:20", endTime: "12:10" },
-    { period: 4, name: "Period 4", time: "12:10 PM - 1:00 PM", startTime: "12:10", endTime: "13:00" },
-    { period: "LUNCH", name: "Lunch Break", time: "1:00 PM - 1:55 PM", startTime: "13:00", endTime: "13:55", isLunch: true },
-    { period: 5, name: "Period 5", time: "1:55 PM - 2:45 PM", startTime: "13:55", endTime: "14:45" },
-    { period: "6-7", name: "Period 6 & 7 (LAB)", time: "2:45 PM - 4:25 PM", startTime: "14:45", endTime: "16:25", isLab: true },
-  ],
+  periods: CS_DEPARTMENT_PERIODS,
   days: [
     {
       day: "Mon",
@@ -403,8 +640,34 @@ export const MCA_SEM1_TIMETABLE: CourseTimetable = {
 // Available course timetable catalog
 export const ALL_COURSE_TIMETABLES: CourseTimetable[] = [
   MCA_SEM3_TIMETABLE,
+  MIT_SEM3_TIMETABLE,
   MCA_SEM1_TIMETABLE,
 ];
+
+// Helper to look up timetable by Course name and Semester
+export function findCourseTimetable(courseName: string, semester: number): CourseTimetable | null {
+  const cleanCourse = courseName.trim().toLowerCase();
+  
+  // MCA 3rd Sem
+  if ((cleanCourse.includes("mca") || cleanCourse === "mca 3rd sem") && semester === 3) {
+    return MCA_SEM3_TIMETABLE;
+  }
+
+  // MIT 3rd Sem
+  if (cleanCourse.includes("mit") && semester === 3) {
+    return MIT_SEM3_TIMETABLE;
+  }
+
+  // MCA / MIT 1st Sem
+  if ((cleanCourse.includes("mca") || cleanCourse.includes("mit")) && semester === 1) {
+    return MCA_SEM1_TIMETABLE;
+  }
+
+  // Fallback match in ALL_COURSE_TIMETABLES
+  return ALL_COURSE_TIMETABLES.find(
+    (c) => c.semester === semester && (c.courseName.toLowerCase().includes(cleanCourse) || cleanCourse.includes(c.courseName.toLowerCase()))
+  ) || null;
+}
 
 // Default official timetable (MCA Semester 3rd Autumn 2026)
 export const OFFICIAL_TIMETABLE = MCA_SEM3_TIMETABLE;

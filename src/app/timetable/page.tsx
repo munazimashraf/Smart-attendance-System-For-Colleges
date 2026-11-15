@@ -14,6 +14,7 @@ import {
   Loader,
   GraduationCap,
   Sparkles,
+  ChevronDown,
 } from "lucide-react";
 import axios from "axios";
 import toast from "react-hot-toast";
@@ -39,8 +40,9 @@ interface DaySchedule {
 
 export default function TimetablePage() {
   const { data: session } = useSession();
-  const [selectedCourseId, setSelectedCourseId] = useState<string>("MCA_SEM3");
-  const [availableCourses, setAvailableCourses] = useState<any[]>([]);
+  const [selectedCourse, setSelectedCourse] = useState<string>("MCA");
+  const [selectedSemester, setSelectedSemester] = useState<number>(3);
+  const [coursesList, setCoursesList] = useState<string[]>(["MCA", "MIT", "MCA / MIT"]);
   const [scheduleData, setScheduleData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -59,16 +61,16 @@ export default function TimetablePage() {
   const canSync = userRole === "ADMIN" || userRole === "HOD" || userRole === "TEACHER";
 
   useEffect(() => {
-    fetchTimetable(selectedCourseId);
-  }, [selectedCourseId]);
+    fetchTimetable(selectedCourse, selectedSemester);
+  }, [selectedCourse, selectedSemester]);
 
-  const fetchTimetable = async (courseId: string) => {
+  const fetchTimetable = async (course: string, semester: number) => {
     try {
       setLoading(true);
-      const res = await axios.get(`/api/timetable?courseId=${courseId}`);
+      const res = await axios.get(`/api/timetable?course=${encodeURIComponent(course)}&semester=${semester}`);
       setScheduleData(res.data?.schedule);
-      if (res.data?.availableCourses) {
-        setAvailableCourses(res.data.availableCourses);
+      if (res.data?.coursesList && Array.isArray(res.data.coursesList)) {
+        setCoursesList(res.data.coursesList);
       }
     } catch (err: any) {
       console.error("Failed to load timetable:", err);
@@ -83,7 +85,7 @@ export default function TimetablePage() {
       setSyncing(true);
       const res = await axios.post("/api/timetable");
       toast.success(res.data?.message || "Timetables synced to database successfully!", { duration: 6000 });
-      fetchTimetable(selectedCourseId);
+      fetchTimetable(selectedCourse, selectedSemester);
     } catch (err: any) {
       console.error("Sync error:", err);
       toast.error(err?.response?.data?.error || "Failed to sync timetable");
@@ -92,11 +94,18 @@ export default function TimetablePage() {
     }
   };
 
+  const handleSelectPreset = (course: string, semester: number) => {
+    setSelectedCourse(course);
+    setSelectedSemester(semester);
+  };
+
   const days: DaySchedule[] = scheduleData?.days || [];
   const periods = scheduleData?.periods || [];
   const activeDaySchedule = days.find((d) => d.day === selectedDay) || days[0];
 
-  const isMcaSem3 = selectedCourseId === "MCA_SEM3" || scheduleData?.id === "MCA_SEM3";
+  const isMcaSem3 = (selectedCourse === "MCA" || selectedCourse === "MCA 3rd Sem") && selectedSemester === 3;
+  const isMitSem3 = selectedCourse === "MIT" && selectedSemester === 3;
+  const isMcaMitSem1 = (selectedCourse === "MCA / MIT" || selectedCourse === "MCA") && selectedSemester === 1;
 
   if (loading && !scheduleData) {
     return (
@@ -134,7 +143,7 @@ export default function TimetablePage() {
                 )}
               </div>
               <h1 className="text-2xl md:text-3xl font-black tracking-tight">
-                {scheduleData?.title || "Class Timetable"}
+                {scheduleData?.title || `Class Timetable — ${selectedCourse}, Semester ${selectedSemester}`}
               </h1>
               <p className="text-blue-200/80 text-xs sm:text-sm mt-1 max-w-xl">
                 {scheduleData?.subtitle || "Weekly schedule with assigned faculty, period timings, and room numbers."}
@@ -155,49 +164,115 @@ export default function TimetablePage() {
           </div>
         </motion.div>
 
-        {/* Course & Semester Switcher Tabs */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 p-2.5 sm:p-3 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-xs">
-          <div className="flex items-center gap-2 text-xs font-semibold text-gray-600 dark:text-gray-300">
-            <GraduationCap className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-            <span>Select Course / Semester:</span>
+        {/* ========================================================================= */}
+        {/* COURSE & SEMESTER SELECTION CONTROLS                                       */}
+        {/* ========================================================================= */}
+        <div className="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-xs space-y-4">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 flex items-center justify-center shrink-0">
+                <GraduationCap className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-bold text-gray-900 dark:text-white text-sm">
+                  Filter Official Timetable
+                </h3>
+                <p className="text-xs text-gray-500">
+                  Select course and semester to view exact departmental timetable & timings
+                </p>
+              </div>
+            </div>
+
+            {/* Dropdown Filters */}
+            <div className="flex flex-wrap items-center gap-3">
+              {/* Course Selector Dropdown */}
+              <div className="flex-1 sm:flex-none min-w-[170px]">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1">
+                  Course
+                </label>
+                <div className="relative">
+                  <select
+                    value={selectedCourse}
+                    onChange={(e) => setSelectedCourse(e.target.value)}
+                    className="w-full appearance-none bg-slate-50 dark:bg-slate-800 border border-gray-300 dark:border-gray-700 rounded-xl px-3.5 py-2 text-xs font-bold text-gray-900 dark:text-white pr-8 focus:outline-none focus:ring-2 focus:ring-blue-500 transition cursor-pointer"
+                  >
+                    {coursesList.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="w-4 h-4 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
+              </div>
+
+              {/* Semester Selector Dropdown */}
+              <div className="flex-1 sm:flex-none min-w-[140px]">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1">
+                  Semester
+                </label>
+                <div className="relative">
+                  <select
+                    value={selectedSemester}
+                    onChange={(e) => setSelectedSemester(Number(e.target.value))}
+                    className="w-full appearance-none bg-slate-50 dark:bg-slate-800 border border-gray-300 dark:border-gray-700 rounded-xl px-3.5 py-2 text-xs font-bold text-gray-900 dark:text-white pr-8 focus:outline-none focus:ring-2 focus:ring-blue-500 transition cursor-pointer"
+                  >
+                    <option value={1}>Semester 1st</option>
+                    <option value={2}>Semester 2nd</option>
+                    <option value={3}>Semester 3rd</option>
+                    <option value={4}>Semester 4th</option>
+                    <option value={5}>Semester 5th</option>
+                    <option value={6}>Semester 6th</option>
+                  </select>
+                  <ChevronDown className="w-4 h-4 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
+              </div>
+            </div>
           </div>
 
-          <div className="flex flex-wrap gap-2 w-full sm:w-auto">
-            {(availableCourses.length > 0
-              ? availableCourses
-              : [
-                  { id: "MCA_SEM3", courseName: "MCA", semester: 3, title: "MCA — Semester 3rd" },
-                  { id: "MCA_SEM1", courseName: "MCA / MIT", semester: 1, title: "MCA / MIT — Semester 1st" },
-                ]
-            ).map((course) => {
-              const isSelected = selectedCourseId === course.id;
-              const isOfficial = course.id === "MCA_SEM3";
+          {/* Quick Departmental Shortcut Pills */}
+          <div className="pt-3 border-t border-gray-100 dark:border-gray-800 flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mr-1">
+              Quick Presets:
+            </span>
 
-              return (
-                <button
-                  key={course.id}
-                  onClick={() => setSelectedCourseId(course.id)}
-                  className={`flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 ${
-                    isSelected
-                      ? "bg-blue-600 text-white shadow-md shadow-blue-500/25"
-                      : "bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-slate-700"
-                  }`}
-                >
-                  <span>{course.courseName} — Semester {course.semester === 1 ? "1st" : course.semester === 3 ? "3rd" : `${course.semester}th`}</span>
-                  {isOfficial && (
-                    <span
-                      className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                        isSelected
-                          ? "bg-white/20 text-white"
-                          : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
-                      }`}
-                    >
-                      Official
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+            <button
+              onClick={() => handleSelectPreset("MCA", 3)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
+                isMcaSem3
+                  ? "bg-blue-600 text-white shadow-sm"
+                  : "bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-slate-700"
+              }`}
+            >
+              <span>MCA (Semester 3rd)</span>
+              <span className={`text-[9px] px-1.5 py-0.2 rounded font-black ${
+                isMcaSem3 ? "bg-white/20 text-white" : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+              }`}>
+                Autumn 2026
+              </span>
+            </button>
+
+            <button
+              onClick={() => handleSelectPreset("MIT", 3)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
+                isMitSem3
+                  ? "bg-blue-600 text-white shadow-sm"
+                  : "bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-slate-700"
+              }`}
+            >
+              <span>MIT (Semester 3rd)</span>
+            </button>
+
+            <button
+              onClick={() => handleSelectPreset("MCA / MIT", 1)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
+                isMcaMitSem1
+                  ? "bg-blue-600 text-white shadow-sm"
+                  : "bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-slate-700"
+              }`}
+            >
+              <span>MCA / MIT (Semester 1st)</span>
+            </button>
           </div>
         </div>
 
@@ -218,7 +293,7 @@ export default function TimetablePage() {
               <FlaskConical className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-xs font-bold text-gray-900 dark:text-white">Lab 1, DoCS</p>
+              <p className="text-xs font-bold text-gray-900 dark:text-white">Lab 1, DoCS &amp; DoCS Lab1</p>
               <p className="text-[11px] text-gray-500">Computer Science Laboratory 1</p>
             </div>
           </div>
@@ -375,7 +450,7 @@ export default function TimetablePage() {
         </div>
 
         {/* ========================================================================= */}
-        {/* DESKTOP VIEW (>= 1024px): Full Weekly Matrix Table matching User's Image  */}
+        {/* DESKTOP VIEW (>= 1024px): Full Weekly Matrix Table                         */}
         {/* ========================================================================= */}
         <div className="hidden lg:block bg-white dark:bg-slate-900 rounded-3xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
@@ -446,7 +521,6 @@ export default function TimetablePage() {
                     <td className="py-4 px-3 font-extrabold text-gray-800 dark:text-gray-200 text-center border-r border-gray-200 dark:border-gray-800 bg-slate-100/60 dark:bg-slate-800/40">
                       Mon
                     </td>
-                    {/* Period 1 & 2 (LAB) spans 2 columns */}
                     <td colSpan={2} className="p-3 border-r border-gray-200 dark:border-gray-800 align-top bg-emerald-50/40 dark:bg-emerald-950/20">
                       <div className="flex items-center gap-1.5 mb-1">
                         <span className="px-2 py-0.5 rounded text-[9px] font-black bg-emerald-600 text-white">LAB</span>
@@ -454,31 +528,25 @@ export default function TimetablePage() {
                       </div>
                       <p className="text-[11px] text-gray-500">Dr Farooq Ayoub · <span className="font-semibold text-gray-700 dark:text-gray-300">Lab 1, DoCS</span></p>
                     </td>
-                    {/* Period 3 */}
                     <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Open Source Technologies</p>
                       <p className="text-[11px] text-gray-500 mt-1">Dr Naira Shah · <span className="font-semibold text-gray-700 dark:text-gray-300">Lab 1, DoCS</span></p>
                     </td>
-                    {/* Period 4 */}
                     <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Data Communication &amp; Networks</p>
                       <p className="text-[11px] text-gray-500 mt-1">Prof. Rumaan Bashir · <span className="font-semibold text-gray-700 dark:text-gray-300">Lab 1, DoCS</span></p>
                     </td>
-                    {/* LUNCH */}
                     <td className="p-3 text-center border-r border-amber-200 dark:border-amber-900/40 bg-amber-50/70 dark:bg-amber-950/20 font-bold text-amber-700 dark:text-amber-400">
                       LUNCH
                     </td>
-                    {/* Period 5 */}
                     <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Machine Learning</p>
                       <p className="text-[11px] text-gray-500 mt-1">Dr Nawaz Ali Lone · <span className="font-semibold text-gray-700 dark:text-gray-300">R-24 AB-1</span></p>
                     </td>
-                    {/* Period 6 */}
                     <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Natural Language Processing</p>
                       <p className="text-[11px] text-gray-500 mt-1">Dr Shimu Firdoos · <span className="font-semibold text-gray-700 dark:text-gray-300">R-24 AB-1</span></p>
                     </td>
-                    {/* Period 7 */}
                     <td className="p-3 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Analysis and Design of Algorithms</p>
                       <p className="text-[11px] text-gray-500 mt-1">Dr Naira Shah · <span className="font-semibold text-gray-700 dark:text-gray-300">R-24 AB-1</span></p>
@@ -490,12 +558,10 @@ export default function TimetablePage() {
                     <td className="py-4 px-3 font-extrabold text-gray-800 dark:text-gray-200 text-center border-r border-gray-200 dark:border-gray-800 bg-slate-100/60 dark:bg-slate-800/40">
                       Tue
                     </td>
-                    {/* Period 1 */}
                     <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Data Communication &amp; Networks</p>
                       <p className="text-[11px] text-gray-500 mt-1">Prof. Rumaan Bashir · <span className="font-semibold text-gray-700 dark:text-gray-300">DoCS Lab1</span></p>
                     </td>
-                    {/* Period 2 & 3 (LAB) spans 2 columns */}
                     <td colSpan={2} className="p-3 border-r border-gray-200 dark:border-gray-800 align-top bg-emerald-50/40 dark:bg-emerald-950/20">
                       <div className="flex items-center gap-1.5 mb-1">
                         <span className="px-2 py-0.5 rounded text-[9px] font-black bg-emerald-600 text-white">LAB</span>
@@ -503,26 +569,21 @@ export default function TimetablePage() {
                       </div>
                       <p className="text-[11px] text-gray-500">Dr Nawaz Ali Lone · <span className="font-semibold text-gray-700 dark:text-gray-300">DoCS Lab1</span></p>
                     </td>
-                    {/* Period 4 */}
                     <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Computer Fundamentals</p>
                       <p className="text-[11px] text-gray-500 mt-1">Dr Nawaz Ali Lone · <span className="font-semibold text-gray-700 dark:text-gray-300">R-24 AB-1</span></p>
                     </td>
-                    {/* LUNCH */}
                     <td className="p-3 text-center border-r border-amber-200 dark:border-amber-900/40 bg-amber-50/70 dark:bg-amber-950/20 font-bold text-amber-700 dark:text-amber-400">
                       LUNCH
                     </td>
-                    {/* Period 5 */}
                     <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Full Stack Development</p>
                       <p className="text-[11px] text-gray-500 mt-1">Dr Farooq Ayoub · <span className="font-semibold text-gray-700 dark:text-gray-300">R-24 AB-1</span></p>
                     </td>
-                    {/* Period 6 */}
                     <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Analysis and Design of Algorithms</p>
                       <p className="text-[11px] text-gray-500 mt-1">Dr Naira Shah · <span className="font-semibold text-gray-700 dark:text-gray-300">R-24 AB-1</span></p>
                     </td>
-                    {/* Period 7 */}
                     <td className="p-3 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Bioinformatics</p>
                       <p className="text-[11px] text-gray-500 mt-1">Dr Najmu Nissa · <span className="font-semibold text-gray-700 dark:text-gray-300">R-24 AB-1</span></p>
@@ -534,12 +595,10 @@ export default function TimetablePage() {
                     <td className="py-4 px-3 font-extrabold text-gray-800 dark:text-gray-200 text-center border-r border-gray-200 dark:border-gray-800 bg-slate-100/60 dark:bg-slate-800/40">
                       Wed
                     </td>
-                    {/* Period 1 */}
                     <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Machine Learning</p>
                       <p className="text-[11px] text-gray-500 mt-1">Dr Nawaz Ali Lone · <span className="font-semibold text-gray-700 dark:text-gray-300">DoCS Lab1</span></p>
                     </td>
-                    {/* Period 2 & 3 (LAB) spans 2 columns */}
                     <td colSpan={2} className="p-3 border-r border-gray-200 dark:border-gray-800 align-top bg-emerald-50/40 dark:bg-emerald-950/20">
                       <div className="flex items-center gap-1.5 mb-1">
                         <span className="px-2 py-0.5 rounded text-[9px] font-black bg-emerald-600 text-white">LAB</span>
@@ -547,26 +606,21 @@ export default function TimetablePage() {
                       </div>
                       <p className="text-[11px] text-gray-500">Dr Naira Shah · <span className="font-semibold text-gray-700 dark:text-gray-300">DoCS Lab1</span></p>
                     </td>
-                    {/* Period 4 */}
                     <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Computer Fundamentals</p>
                       <p className="text-[11px] text-gray-500 mt-1">Dr Nawaz Ali Lone · <span className="font-semibold text-gray-700 dark:text-gray-300">R-24 AB-1</span></p>
                     </td>
-                    {/* LUNCH */}
                     <td className="p-3 text-center border-r border-amber-200 dark:border-amber-900/40 bg-amber-50/70 dark:bg-amber-950/20 font-bold text-amber-700 dark:text-amber-400">
                       LUNCH
                     </td>
-                    {/* Period 5 */}
                     <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Full Stack Development</p>
                       <p className="text-[11px] text-gray-500 mt-1">Dr Farooq Ayoub · <span className="font-semibold text-gray-700 dark:text-gray-300">R-24 AB-1</span></p>
                     </td>
-                    {/* Period 6 */}
                     <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Analysis and Design of Algorithms</p>
                       <p className="text-[11px] text-gray-500 mt-1">Dr Naira Shah</p>
                     </td>
-                    {/* Period 7 (SPLIT) */}
                     <td className="p-2 align-top bg-purple-50/30 dark:bg-purple-950/20">
                       <div className="space-y-1.5">
                         <div className="pb-1 border-b border-purple-200/60 dark:border-purple-800/60">
@@ -589,7 +643,6 @@ export default function TimetablePage() {
                     <td className="py-4 px-3 font-extrabold text-gray-800 dark:text-gray-200 text-center border-r border-gray-200 dark:border-gray-800 bg-slate-100/60 dark:bg-slate-800/40">
                       Thu
                     </td>
-                    {/* Period 1 & 2 (LAB) spans 2 columns */}
                     <td colSpan={2} className="p-3 border-r border-gray-200 dark:border-gray-800 align-top bg-emerald-50/40 dark:bg-emerald-950/20">
                       <div className="flex items-center gap-1.5 mb-1">
                         <span className="px-2 py-0.5 rounded text-[9px] font-black bg-emerald-600 text-white">LAB</span>
@@ -597,31 +650,25 @@ export default function TimetablePage() {
                       </div>
                       <p className="text-[11px] text-gray-500">Dr Nawaz Ali Lone · <span className="font-semibold text-gray-700 dark:text-gray-300">Lab 1, DoCS</span></p>
                     </td>
-                    {/* Period 3 */}
                     <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Data Communication &amp; Networks</p>
                       <p className="text-[11px] text-gray-500 mt-1">Prof. Rumaan Bashir · <span className="font-semibold text-gray-700 dark:text-gray-300">Lab 1, DoCS</span></p>
                     </td>
-                    {/* Period 4 */}
                     <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Computer Networks</p>
                       <p className="text-[11px] text-gray-500 mt-1">Dr Syed Mohsin Saif · <span className="font-semibold text-gray-700 dark:text-gray-300">R-24 AB-1</span></p>
                     </td>
-                    {/* LUNCH */}
                     <td className="p-3 text-center border-r border-amber-200 dark:border-amber-900/40 bg-amber-50/70 dark:bg-amber-950/20 font-bold text-amber-700 dark:text-amber-400">
                       LUNCH
                     </td>
-                    {/* Period 5 */}
                     <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Bioinformatics</p>
                       <p className="text-[11px] text-gray-500 mt-1">Dr Najmu Nissa · <span className="font-semibold text-gray-700 dark:text-gray-300">Sp Room-2 AB IV</span></p>
                     </td>
-                    {/* Period 6 */}
                     <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Machine Learning</p>
                       <p className="text-[11px] text-gray-500 mt-1">Dr Nawaz Ali Lone · <span className="font-semibold text-gray-700 dark:text-gray-300">R-24 AB-1</span></p>
                     </td>
-                    {/* Period 7 */}
                     <td className="p-3 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Analysis and Design of Algorithms</p>
                       <p className="text-[11px] text-gray-500 mt-1">Dr Naira Shah · <span className="font-semibold text-gray-700 dark:text-gray-300">R-24 AB-1</span></p>
@@ -633,7 +680,6 @@ export default function TimetablePage() {
                     <td className="py-4 px-3 font-extrabold text-gray-800 dark:text-gray-200 text-center border-r border-gray-200 dark:border-gray-800 bg-slate-100/60 dark:bg-slate-800/40">
                       Fri
                     </td>
-                    {/* Period 1 & 2 (LAB) spans 2 columns */}
                     <td colSpan={2} className="p-3 border-r border-gray-200 dark:border-gray-800 align-top bg-emerald-50/40 dark:bg-emerald-950/20">
                       <div className="flex items-center gap-1.5 mb-1">
                         <span className="px-2 py-0.5 rounded text-[9px] font-black bg-emerald-600 text-white">LAB</span>
@@ -641,31 +687,25 @@ export default function TimetablePage() {
                       </div>
                       <p className="text-[11px] text-gray-500">Dr Farooq Ayoub · <span className="font-semibold text-gray-700 dark:text-gray-300">Lab 1, DoCS</span></p>
                     </td>
-                    {/* Period 3 */}
                     <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Data Communication &amp; Networks</p>
                       <p className="text-[11px] text-gray-500 mt-1">Prof. Rumaan Bashir · <span className="font-semibold text-gray-700 dark:text-gray-300">DoCS Lab1</span></p>
                     </td>
-                    {/* Period 4 */}
                     <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Computer Networks</p>
                       <p className="text-[11px] text-gray-500 mt-1">Dr Syed Mohsin Saif · <span className="font-semibold text-gray-700 dark:text-gray-300">R-24 AB-1</span></p>
                     </td>
-                    {/* LUNCH */}
                     <td className="p-3 text-center border-r border-amber-200 dark:border-amber-900/40 bg-amber-50/70 dark:bg-amber-950/20 font-bold text-amber-700 dark:text-amber-400">
                       LUNCH
                     </td>
-                    {/* Period 5 */}
                     <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Natural Language Processing</p>
                       <p className="text-[11px] text-gray-500 mt-1">Dr Shimu Firdoos · <span className="font-semibold text-gray-700 dark:text-gray-300">R-24 AB-1</span></p>
                     </td>
-                    {/* Period 6 */}
                     <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Full Stack Development</p>
                       <p className="text-[11px] text-gray-500 mt-1">Dr Farooq Ayoub · <span className="font-semibold text-gray-700 dark:text-gray-300">R-24 AB-1</span></p>
                     </td>
-                    {/* Period 7 */}
                     <td className="p-3 align-top">
                       <p className="font-bold text-gray-900 dark:text-white leading-tight">Open Source Technologies</p>
                       <p className="text-[11px] text-gray-500 mt-1">Dr Naira Shah · <span className="font-semibold text-gray-700 dark:text-gray-300">R-24 AB-1</span></p>
@@ -673,9 +713,163 @@ export default function TimetablePage() {
                   </tr>
                 </tbody>
               </table>
+            ) : isMitSem3 ? (
+              // -------------------------------------------------------------
+              // MIT SEMESTER 3RD TABLE
+              // -------------------------------------------------------------
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="bg-slate-900 text-white text-center">
+                    <th className="py-4 px-3 font-extrabold uppercase text-[11px] border-r border-slate-800 w-20">
+                      DAY /<br />PERIOD
+                    </th>
+                    <th className="py-4 px-3 font-bold border-r border-slate-800">
+                      PERIOD 1
+                      <span className="block text-[10px] font-normal text-blue-200 mt-0.5">
+                        9:40 AM–10:30 AM
+                      </span>
+                    </th>
+                    <th className="py-4 px-3 font-bold border-r border-slate-800">
+                      PERIOD 2
+                      <span className="block text-[10px] font-normal text-blue-200 mt-0.5">
+                        10:30 AM–11:20 AM
+                      </span>
+                    </th>
+                    <th className="py-4 px-3 font-bold border-r border-slate-800">
+                      PERIOD 3
+                      <span className="block text-[10px] font-normal text-blue-200 mt-0.5">
+                        11:20 AM–12:10 PM
+                      </span>
+                    </th>
+                    <th className="py-4 px-3 font-bold border-r border-slate-800">
+                      PERIOD 4
+                      <span className="block text-[10px] font-normal text-blue-200 mt-0.5">
+                        12:10 PM–1:00 PM
+                      </span>
+                    </th>
+                    <th className="py-4 px-3 font-bold bg-amber-600 text-white border-r border-amber-700 w-24">
+                      LUNCH
+                      <span className="block text-[10px] font-normal text-amber-100 mt-0.5">
+                        1:00 PM–1:55 PM
+                      </span>
+                    </th>
+                    <th className="py-4 px-3 font-bold border-r border-slate-800">
+                      PERIOD 5
+                      <span className="block text-[10px] font-normal text-blue-200 mt-0.5">
+                        1:55 PM–2:45 PM
+                      </span>
+                    </th>
+                    <th className="py-4 px-3 font-bold border-r border-slate-800">
+                      PERIOD 6
+                      <span className="block text-[10px] font-normal text-blue-200 mt-0.5">
+                        2:45 PM–3:35 PM
+                      </span>
+                    </th>
+                    <th className="py-4 px-3 font-bold">
+                      PERIOD 7
+                      <span className="block text-[10px] font-normal text-blue-200 mt-0.5">
+                        3:35 PM–4:25 PM
+                      </span>
+                    </th>
+                  </tr>
+                </thead>
+
+                <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
+                  {days.map((d, rowIdx) => {
+                    const p1 = d.slots.find((s) => s.period === 1);
+                    const p2 = d.slots.find((s) => s.period === 2);
+                    const p3 = d.slots.find((s) => s.period === 3);
+                    const p4 = d.slots.find((s) => s.period === 4);
+                    const p5 = d.slots.find((s) => s.period === 5);
+                    const p6 = d.slots.find((s) => s.period === 6);
+                    const p7 = d.slots.find((s) => s.period === 7);
+                    const lab12 = d.slots.find((s) => s.period === "1-2");
+                    const lab23 = d.slots.find((s) => s.period === "2-3");
+
+                    return (
+                      <tr
+                        key={d.day}
+                        className={rowIdx % 2 === 0 ? "bg-white dark:bg-slate-900" : "bg-slate-50/60 dark:bg-slate-900/40"}
+                      >
+                        <td className="py-4 px-3 font-extrabold text-gray-800 dark:text-gray-200 text-center border-r border-gray-200 dark:border-gray-800 bg-slate-100/60 dark:bg-slate-800/40">
+                          {d.day}
+                        </td>
+
+                        {lab12 ? (
+                          <td colSpan={2} className="p-3 border-r border-gray-200 dark:border-gray-800 align-top bg-emerald-50/40 dark:bg-emerald-950/20">
+                            <div className="flex items-center gap-1.5 mb-1">
+                              <span className="px-2 py-0.5 rounded text-[9px] font-black bg-emerald-600 text-white">LAB</span>
+                              <span className="font-bold text-gray-900 dark:text-white">{lab12.subject}</span>
+                            </div>
+                            {lab12.teacher && (
+                              <p className="text-[11px] text-gray-500">{lab12.teacher} • <span className="font-semibold text-gray-700 dark:text-gray-300">{lab12.room}</span></p>
+                            )}
+                          </td>
+                        ) : (
+                          <>
+                            <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
+                              <p className="font-bold text-gray-900 dark:text-white leading-tight">{p1?.subject}</p>
+                              {p1?.teacher && <p className="text-[11px] text-gray-500 mt-1">{p1.teacher} • <span className="font-semibold">{p1.room}</span></p>}
+                            </td>
+                            {lab23 ? null : (
+                              <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
+                                <p className="font-bold text-gray-900 dark:text-white leading-tight">{p2?.subject}</p>
+                                {p2?.teacher && <p className="text-[11px] text-gray-500 mt-1">{p2.teacher} • <span className="font-semibold">{p2.room}</span></p>}
+                              </td>
+                            )}
+                          </>
+                        )}
+
+                        {lab23 && (
+                          <td colSpan={2} className="p-3 border-r border-gray-200 dark:border-gray-800 align-top bg-emerald-50/40 dark:bg-emerald-950/20">
+                            <div className="flex items-center gap-1.5 mb-1">
+                              <span className="px-2 py-0.5 rounded text-[9px] font-black bg-emerald-600 text-white">LAB</span>
+                              <span className="font-bold text-gray-900 dark:text-white">{lab23.subject}</span>
+                            </div>
+                            {lab23.teacher && (
+                              <p className="text-[11px] text-gray-500">{lab23.teacher} • <span className="font-semibold text-gray-700 dark:text-gray-300">{lab23.room}</span></p>
+                            )}
+                          </td>
+                        )}
+
+                        {!lab23 && (
+                          <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
+                            <p className="font-bold text-gray-900 dark:text-white leading-tight">{p3?.subject}</p>
+                            {p3?.teacher && <p className="text-[11px] text-gray-500 mt-1">{p3.teacher} • <span className="font-semibold">{p3.room}</span></p>}
+                          </td>
+                        )}
+
+                        <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
+                          <p className="font-bold text-gray-900 dark:text-white leading-tight">{p4?.subject}</p>
+                          {p4?.teacher && <p className="text-[11px] text-gray-500 mt-1">{p4.teacher} • <span className="font-semibold">{p4.room}</span></p>}
+                        </td>
+
+                        <td className="p-3 text-center border-r border-amber-200 dark:border-amber-900/40 bg-amber-50/70 dark:bg-amber-950/20 font-bold text-amber-700 dark:text-amber-400">
+                          LUNCH
+                        </td>
+
+                        <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
+                          <p className="font-bold text-gray-900 dark:text-white leading-tight">{p5?.subject}</p>
+                          {p5?.teacher && <p className="text-[11px] text-gray-500 mt-1">{p5.teacher} • <span className="font-semibold">{p5.room}</span></p>}
+                        </td>
+
+                        <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
+                          <p className="font-bold text-gray-900 dark:text-white leading-tight">{p6?.subject}</p>
+                          {p6?.teacher && <p className="text-[11px] text-gray-500 mt-1">{p6.teacher} • <span className="font-semibold">{p6.room}</span></p>}
+                        </td>
+
+                        <td className="p-3 align-top">
+                          <p className="font-bold text-gray-900 dark:text-white leading-tight">{p7?.subject}</p>
+                          {p7?.teacher && <p className="text-[11px] text-gray-500 mt-1">{p7.teacher} • <span className="font-semibold">{p7.room}</span></p>}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             ) : (
               // -------------------------------------------------------------
-              // MCA / MIT SEMESTER 1ST TABLE (Original Layout)
+              // MCA / MIT SEMESTER 1ST (Or General Course Layout)
               // -------------------------------------------------------------
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
@@ -735,7 +929,7 @@ export default function TimetablePage() {
                     const p3 = d.slots.find((s) => s.period === 3);
                     const p4 = d.slots.find((s) => s.period === 4);
                     const p5 = d.slots.find((s) => s.period === 5);
-                    const lab = d.slots.find((s) => s.period === "6-7");
+                    const lab = d.slots.find((s) => s.period === "6-7" || s.isLab);
 
                     return (
                       <tr
@@ -746,7 +940,7 @@ export default function TimetablePage() {
                           {d.day}
                         </td>
                         <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
-                          <p className="font-bold text-gray-900 dark:text-white leading-tight">{p1?.subject}</p>
+                          <p className="font-bold text-gray-900 dark:text-white leading-tight">{p1?.subject || "-"}</p>
                           {p1?.teacher && (
                             <p className="text-[11px] text-gray-500 mt-1">
                               {p1.teacher} • <span className="font-semibold text-gray-700 dark:text-gray-300">{p1.room}</span>
@@ -754,7 +948,7 @@ export default function TimetablePage() {
                           )}
                         </td>
                         <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
-                          <p className="font-bold text-gray-900 dark:text-white leading-tight">{p2?.subject}</p>
+                          <p className="font-bold text-gray-900 dark:text-white leading-tight">{p2?.subject || "-"}</p>
                           {p2?.teacher && (
                             <p className="text-[11px] text-gray-500 mt-1">
                               {p2.teacher} {p2.room ? `• ${p2.room}` : ""}
@@ -762,7 +956,7 @@ export default function TimetablePage() {
                           )}
                         </td>
                         <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
-                          <p className="font-bold text-gray-900 dark:text-white leading-tight">{p3?.subject}</p>
+                          <p className="font-bold text-gray-900 dark:text-white leading-tight">{p3?.subject || "-"}</p>
                           {p3?.teacher && (
                             <p className="text-[11px] text-gray-500 mt-1">
                               {p3.teacher} • <span className="font-semibold text-gray-700 dark:text-gray-300">{p3.room}</span>
@@ -770,7 +964,7 @@ export default function TimetablePage() {
                           )}
                         </td>
                         <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
-                          <p className="font-bold text-gray-900 dark:text-white leading-tight">{p4?.subject}</p>
+                          <p className="font-bold text-gray-900 dark:text-white leading-tight">{p4?.subject || "-"}</p>
                           {p4?.teacher && (
                             <p className="text-[11px] text-gray-500 mt-1">
                               {p4.teacher} • <span className="font-semibold text-gray-700 dark:text-gray-300">{p4.room}</span>
@@ -781,7 +975,7 @@ export default function TimetablePage() {
                           LUNCH
                         </td>
                         <td className="p-3 border-r border-gray-200 dark:border-gray-800 align-top">
-                          <p className="font-bold text-gray-900 dark:text-white leading-tight">{p5?.subject}</p>
+                          <p className="font-bold text-gray-900 dark:text-white leading-tight">{p5?.subject || "-"}</p>
                           {p5?.teacher && (
                             <p className="text-[11px] text-gray-500 mt-1">
                               {p5.teacher} {p5.room ? `• ${p5.room}` : ""}
@@ -789,18 +983,24 @@ export default function TimetablePage() {
                           )}
                         </td>
                         <td className="p-3 align-top bg-emerald-50/30 dark:bg-emerald-950/20">
-                          <div className="flex items-center gap-1.5 mb-1">
-                            <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-600 text-white tracking-wider">
-                              LAB
-                            </span>
-                            <span className="font-bold text-gray-900 dark:text-white leading-tight">
-                              {lab?.subject}
-                            </span>
-                          </div>
-                          {lab?.teacher && (
-                            <p className="text-[11px] text-gray-500">
-                              {lab.teacher} • <span className="font-semibold text-emerald-700 dark:text-emerald-400">{lab.room}</span>
-                            </p>
+                          {lab ? (
+                            <>
+                              <div className="flex items-center gap-1.5 mb-1">
+                                <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-600 text-white tracking-wider">
+                                  LAB
+                                </span>
+                                <span className="font-bold text-gray-900 dark:text-white leading-tight">
+                                  {lab.subject}
+                                </span>
+                              </div>
+                              {lab.teacher && (
+                                <p className="text-[11px] text-gray-500">
+                                  {lab.teacher} • <span className="font-semibold text-emerald-700 dark:text-emerald-400">{lab.room}</span>
+                                </p>
+                              )}
+                            </>
+                          ) : (
+                            <span className="text-gray-400">-</span>
                           )}
                         </td>
                       </tr>
