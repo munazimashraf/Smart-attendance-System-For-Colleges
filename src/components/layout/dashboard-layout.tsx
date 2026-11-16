@@ -134,6 +134,9 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
   const isActive = (href?: string) => href && pathname === href;
 
   const handleLogout = async () => {
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("remember_me");
+    }
     await signOut({ redirect: true, callbackUrl: "/login" });
     toast.success("Logged out successfully");
   };

@@ -16,6 +16,12 @@ export function InactivityTracker() {
       return;
     }
 
+    // If user checked "Remember Me", do not auto-logout after 3 minutes of inactivity
+    const isRemembered = typeof window !== "undefined" && localStorage.getItem("remember_me") === "true";
+    if (isRemembered) {
+      return;
+    }
+
     lastActivityRef.current = Date.now();
     hasLoggedOutRef.current = false;
 

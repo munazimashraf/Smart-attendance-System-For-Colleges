@@ -132,6 +132,9 @@ export function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
 
   const handleLogout = async () => {
     onClose();
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("remember_me");
+    }
     await signOut({ redirect: true, callbackUrl: "/login" });
   };
 

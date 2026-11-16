@@ -178,6 +178,9 @@ export default function ProfilePage() {
 
   const handleLogout = async () => {
     if (confirm("Are you sure you want to log out?")) {
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("remember_me");
+      }
       await signOut({ redirect: true, callbackUrl: "/login" });
     }
   };

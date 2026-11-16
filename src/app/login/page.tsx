@@ -14,6 +14,7 @@ function LoginForm() {
   const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [isInactivityLogout, setIsInactivityLogout] = useState(false);
@@ -21,6 +22,12 @@ function LoginForm() {
   useEffect(() => {
     if (searchParams.get("reason") === "inactivity") {
       setIsInactivityLogout(true);
+    }
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("remember_me");
+      if (saved === "true") {
+        setRememberMe(true);
+      }
     }
   }, [searchParams]);
 
@@ -44,6 +51,9 @@ function LoginForm() {
         setError(msg);
         toast.error(msg);
       } else if (result?.ok) {
+        if (typeof window !== "undefined") {
+          localStorage.setItem("remember_me", rememberMe ? "true" : "false");
+        }
         toast.success("Login successful!");
         router.push("/dashboard");
       }
@@ -158,9 +168,25 @@ function LoginForm() {
               </motion.div>
             )}
 
-            {/* Forgot Password Link */}
-            <div className="flex justify-end">
-              <Link href="/forgot-password" className="text-sm text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 font-medium">
+            {/* Remember Me Checkbox & Forgot Password Link */}
+            <div className="flex items-center justify-between text-xs sm:text-sm">
+              <label className="flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  id="rememberMe"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="w-4 h-4 text-blue-600 rounded border-gray-300 dark:border-gray-600 focus:ring-blue-500 cursor-pointer"
+                />
+                <span className="text-gray-700 dark:text-gray-300 font-medium">
+                  Remember Me
+                </span>
+              </label>
+
+              <Link
+                href="/forgot-password"
+                className="text-xs sm:text-sm text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 font-medium"
+              >
                 Forgot password?
               </Link>
             </div>
