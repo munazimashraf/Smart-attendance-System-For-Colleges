@@ -208,15 +208,19 @@ export async function GET(request: NextRequest) {
 
       const days = DAYS.map((d) => {
         const slots: any[] = [];
+        const seenSlotKeys = new Set<string>();
         for (const cls of matchingClasses) {
           for (const entry of cls.timetableEntries) {
             if (entry.dayOfWeek === d.dayOfWeek) {
+              const startStr = formatTimeOnly(entry.startTime);
+              const endStr = formatTimeOnly(entry.endTime);
+              const dedupeKey = `${startStr}_${cls.subject.toLowerCase().trim()}`;
+              if (seenSlotKeys.has(dedupeKey)) continue;
+              seenSlotKeys.add(dedupeKey);
+
               const teacherName = cls.teacher
                 ? `${cls.teacher.firstName} ${cls.teacher.lastName}`.trim()
                 : "Faculty";
-              
-              const startStr = formatTimeOnly(entry.startTime);
-              const endStr = formatTimeOnly(entry.endTime);
 
               // Determine period index
               let periodNum: number | string = 1;

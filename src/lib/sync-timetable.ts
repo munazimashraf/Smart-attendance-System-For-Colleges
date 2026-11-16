@@ -614,23 +614,7 @@ export async function syncStudentCourseEnrollments(studentId?: string) {
         }
       }
 
-      // Re-read valid enrolled classes that belong strictly to this student's program and semester
-      const validEnrolledClasses = student.studentClasses.filter((sc) => {
-        const cls = sc.class;
-        return getCanonicalCourse(cls.name) === studentProg && cls.semester === studentSem;
-      });
-
-      // 2. PRESERVE SELECTIVE ENROLLMENTS:
-      // If the student already has at least one valid subject enrolled for their course & semester,
-      // respect that selection and DO NOT forcibly add any other subjects!
-      // (E.g., if a student enrolled in FYUGP first semester selected only 1 subject, keep only that 1 subject).
-      if (validEnrolledClasses.length > 0) {
-        continue;
-      }
-
-      // 3. AUTO-ENROLL ONLY IF 0 VALID CLASSES:
-      // If the student has ZERO valid enrollments (e.g. brand new user with no classes),
-      // allot ONLY the classes matching both their canonical course AND their exact semester.
+      // Auto-enroll student into all classes matching their canonical program and exact semester
       const matchingClasses = allClasses.filter((c) => {
         return getCanonicalCourse(c.name) === studentProg && c.semester === studentSem;
       });

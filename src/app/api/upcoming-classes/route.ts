@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { getTimeMinutes, formatTimeOnly } from "@/lib/timetable";
 import { getCancellation } from "@/lib/class-cancellations";
 import { getRoomOverride } from "@/lib/room-overrides";
+import { getCanonicalCourse, syncStudentCourseEnrollments } from "@/lib/sync-timetable";
 
 export const dynamic = "force-dynamic";
 
@@ -14,37 +15,105 @@ export async function GET(_request: NextRequest) {
   try {
     const session = await auth();
     const user = session?.user as { id?: string; role?: string } | undefined;
-    const where: Record<string, unknown> = {};
 
     if (!user?.id) {
       return NextResponse.json({ ongoingClass: null, upcomingClasses: [] });
     }
 
-    if (user.role === "TEACHER") {
-      where.teacherId = user.id;
-    } else if (user.role === "STUDENT") {
-      where.studentClasses = { some: { studentId: user.id } };
-    }
+    let classes: any[] = [];
 
-    const classes = await prisma.class.findMany({
-      where,
-      select: {
-        id: true,
-        name: true,
-        section: true,
-        subject: true,
-        timetableEntries: {
-          where: { isActive: true },
-          select: {
-            id: true,
-            dayOfWeek: true,
-            startTime: true,
-            endTime: true,
-            room: true,
+    if (user.role === "TEACHER") {
+      classes = await prisma.class.findMany({
+        where: { teacherId: user.id },
+        select: {
+          id: true,
+          name: true,
+          section: true,
+          subject: true,
+          semester: true,
+          timetableEntries: {
+            where: { isActive: true },
+            select: {
+              id: true,
+              dayOfWeek: true,
+              startTime: true,
+              endTime: true,
+              room: true,
+            },
           },
         },
-      },
-    });
+      });
+    } else if (user.role === "STUDENT") {
+      // Auto-sync student enrollments for their course and semester
+      try {
+        await syncStudentCourseEnrollments(user.id);
+      } catch (_syncErr) {}
+
+      const studentUser = await prisma.user.findUnique({
+        where: { id: user.id },
+        select: { id: true, subject: true, semester: true, department: true },
+      });
+
+      const studentProg = getCanonicalCourse(studentUser?.subject);
+      const studentSem = studentUser?.semester || 1;
+
+      // Find all classes matching either the student's enrollments OR their course & semester
+      const candidateClasses = await prisma.class.findMany({
+        where: {
+          OR: [
+            { studentClasses: { some: { studentId: user.id } } },
+            {
+              semester: studentSem,
+              department: studentUser?.department || "Computer Science",
+            },
+          ],
+        },
+        select: {
+          id: true,
+          name: true,
+          section: true,
+          subject: true,
+          semester: true,
+          timetableEntries: {
+            where: { isActive: true },
+            select: {
+              id: true,
+              dayOfWeek: true,
+              startTime: true,
+              endTime: true,
+              room: true,
+            },
+          },
+        },
+      });
+
+      // Filter classes strictly to those belonging to this student's canonical program & semester
+      classes = candidateClasses.filter(
+        (c) =>
+          getCanonicalCourse(c.name) === studentProg &&
+          (c.semester === studentSem || c.semester === null)
+      );
+    } else {
+      classes = await prisma.class.findMany({
+        select: {
+          id: true,
+          name: true,
+          section: true,
+          subject: true,
+          semester: true,
+          timetableEntries: {
+            where: { isActive: true },
+            select: {
+              id: true,
+              dayOfWeek: true,
+              startTime: true,
+              endTime: true,
+              room: true,
+            },
+          },
+        },
+      });
+    }
 
     const now = new Date();
     // Use IST (UTC+5:30) for schedule calculations
@@ -165,9 +234,20 @@ export async function GET(_request: NextRequest) {
       }
     }
 
-    // Sort upcoming candidates by start time
-    upcomingCandidates.sort((a, b) => a.startTime.getTime() - b.startTime.getTime());
-    const topUpcoming = upcomingCandidates.slice(0, 5);
+    // Deduplicate upcoming candidates by (dayOfWeek, timeString, subject)
+    const seenSlots = new Set<string>();
+    const uniqueUpcomingCandidates: any[] = [];
+    for (const item of upcomingCandidates) {
+      const key = `${item.dayOfWeek}_${item.timeString}_${item.subject.toLowerCase().trim()}`;
+      if (!seenSlots.has(key)) {
+        seenSlots.add(key);
+        uniqueUpcomingCandidates.push(item);
+      }
+    }
+
+    // Sort upcoming candidates strictly in chronological order by startTime
+    uniqueUpcomingCandidates.sort((a, b) => a.startTime.getTime() - b.startTime.getTime());
+    const topUpcoming = uniqueUpcomingCandidates.slice(0, 5);
 
     // Decorate ongoing class with cancellations and room overrides
     let finalOngoing = null;

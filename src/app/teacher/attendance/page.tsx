@@ -17,6 +17,7 @@ import {
   AlertTriangle,
   FileSpreadsheet,
   Search,
+  UserX,
 } from "lucide-react";
 import { classesApi, attendanceApi } from "@/lib/api";
 import toast from "react-hot-toast";
@@ -191,26 +192,46 @@ export default function TeacherAttendancePage() {
     }
   };
 
-  const markStudentPresent = async (studentId: string) => {
+  const toggleStudentStatus = async (studentId: string, currentStatus?: string) => {
     if (!currentClass) return;
+    const newStatus = currentStatus === "PRESENT" ? "ABSENT" : "PRESENT";
     try {
       setSavingStudentId(studentId);
       await axios.post("/api/attendance/mark", {
         studentId,
         classId: currentClass.id,
-        status: "PRESENT",
+        status: newStatus,
         date: selectedDate,
       });
       setAttendanceList((students) =>
         students.map((student) =>
-          student.id === studentId ? { ...student, marked: true, status: "PRESENT" } : student
+          student.id === studentId
+            ? { ...student, marked: newStatus === "PRESENT", status: newStatus }
+            : student
         )
       );
-      toast.success("Student marked present");
+      toast.success(
+        newStatus === "PRESENT" ? "Student marked present" : "Student marked absent"
+      );
     } catch (error: any) {
-      toast.error(error?.response?.data?.error || "Could not mark attendance");
+      toast.error(error?.response?.data?.error || "Could not update attendance");
     } finally {
       setSavingStudentId(null);
+    }
+  };
+
+  const finalizeAbsentees = async () => {
+    if (!currentClass) return;
+    try {
+      const res = await axios.post("/api/attendance/mark", {
+        action: "finalize",
+        classId: currentClass.id,
+        date: selectedDate,
+      });
+      toast.success(res.data?.message || "Absent students recorded successfully");
+      refreshAttendanceStatus();
+    } catch (error: any) {
+      toast.error(error?.response?.data?.error || "Failed to finalize absentees");
     }
   };
 
@@ -432,7 +453,18 @@ export default function TeacherAttendancePage() {
       setSessionToken(null);
       setDynamicQrCode(null);
       setQrActive(false);
-      toast.success("Attendance QR deactivated");
+
+      // Auto-finalize remaining enrolled students as ABSENT so deductions immediately apply
+      try {
+        await axios.post("/api/attendance/mark", {
+          action: "finalize",
+          classId: currentClass.id,
+          date: selectedDate,
+        });
+      } catch {}
+
+      toast.success("Attendance ended. Absent students recorded.");
+      refreshAttendanceStatus();
     } catch (error: any) {
       toast.error(error?.response?.data?.error || "Could not deactivate attendance");
     }
@@ -835,6 +867,14 @@ export default function TeacherAttendancePage() {
                       <Download className="w-3.5 h-3.5 text-blue-600" />
                       Download PDF
                     </button>
+                    <button
+                      onClick={finalizeAbsentees}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 hover:bg-amber-100 rounded-lg text-xs font-bold border border-amber-200 dark:border-amber-800 transition"
+                      title="Record absent status for all non-attending students for today"
+                    >
+                      <UserX className="w-3.5 h-3.5 text-amber-600" />
+                      Mark Absentees
+                    </button>
                   </div>
                 </div>
 
@@ -905,19 +945,29 @@ export default function TeacherAttendancePage() {
                               </p>
                             </div>
 
-                            <div className="flex-shrink-0">
+                            <div className="flex items-center gap-1.5 flex-shrink-0">
                               {student.marked ? (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-green-100 text-green-800 dark:bg-green-950/60 dark:text-green-300 rounded-full text-[11px] font-bold">
-                                  <CheckCircle className="w-3.5 h-3.5" />
-                                  Present
-                                </span>
+                                <>
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-green-100 text-green-800 dark:bg-green-950/60 dark:text-green-300 rounded-full text-[11px] font-bold">
+                                    <CheckCircle className="w-3.5 h-3.5" />
+                                    Present
+                                  </span>
+                                  <button
+                                    onClick={() => toggleStudentStatus(student.id, "PRESENT")}
+                                    disabled={savingStudentId === student.id}
+                                    className="px-2 py-0.5 text-[10px] font-semibold text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded border border-red-200 dark:border-red-900"
+                                    title="Mark student as Absent"
+                                  >
+                                    {savingStudentId === student.id ? "..." : "Absent"}
+                                  </button>
+                                </>
                               ) : (
                                 <button
-                                  onClick={() => markStudentPresent(student.id)}
+                                  onClick={() => toggleStudentStatus(student.id, "ABSENT")}
                                   disabled={savingStudentId === student.id}
-                                  className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold"
+                                  className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold shadow-xs"
                                 >
-                                  {savingStudentId === student.id ? "..." : "Mark"}
+                                  {savingStudentId === student.id ? "..." : "Mark Present"}
                                 </button>
                               )}
                             </div>
@@ -989,13 +1039,23 @@ export default function TeacherAttendancePage() {
                                     : "-"}
                                 </td>
                                 <td className="py-3 px-4 text-right">
-                                  {!student.marked && (
+                                  {student.marked ? (
                                     <button
-                                      onClick={() => markStudentPresent(student.id)}
+                                      onClick={() => toggleStudentStatus(student.id, "PRESENT")}
                                       disabled={savingStudentId === student.id}
-                                      className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold transition"
+                                      className="px-2.5 py-1 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg text-xs font-semibold transition border border-red-200 dark:border-red-900"
+                                      title="Mark student as Absent"
                                     >
-                                      {savingStudentId === student.id ? "Saving..." : "Mark"}
+                                      {savingStudentId === student.id ? "..." : "Mark Absent"}
+                                    </button>
+                                  ) : (
+                                    <button
+                                      onClick={() => toggleStudentStatus(student.id, "ABSENT")}
+                                      disabled={savingStudentId === student.id}
+                                      className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold transition shadow-xs"
+                                      title="Mark student as Present"
+                                    >
+                                      {savingStudentId === student.id ? "..." : "Mark Present"}
                                     </button>
                                   )}
                                 </td>

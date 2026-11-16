@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { generateDynamicQrPayload, QR_INTERVAL_MS, getSessionLimit } from "@/lib/dynamic-qr";
+import { finalizeSessionAttendance } from "@/lib/attendance-finalize";
 
 export const dynamic = "force-dynamic";
 
@@ -62,13 +63,14 @@ export async function GET(request: NextRequest) {
         where: { id: attendanceSession.id },
         data: { active: false },
       });
+      await finalizeSessionAttendance(classId, today);
 
       return NextResponse.json({
         active: false,
         limitReached: true,
         maxStudents: limit,
         presentCount,
-        message: `Limit reached (${presentCount}/${limit} students marked). QR deactivated.`,
+        message: `Limit reached (${presentCount}/${limit} students marked). QR deactivated and remaining students marked absent.`,
       });
     }
 

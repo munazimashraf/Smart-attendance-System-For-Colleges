@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { generateDynamicQrPayload, QR_INTERVAL_MS, registerSessionLimit } from "@/lib/dynamic-qr";
+import { finalizeSessionAttendance } from "@/lib/attendance-finalize";
 
 export async function POST(request: NextRequest) {
   try {
@@ -79,7 +80,16 @@ export async function DELETE(request: NextRequest) {
       },
       data: { active: false },
     });
-    return NextResponse.json({ deactivated: result.count > 0 });
+
+    // Auto-mark absent for all enrolled students who didn't scan QR
+    const todayStr = new Date().toISOString().split("T")[0];
+    const finalizeStats = await finalizeSessionAttendance(classId, todayStr);
+
+    return NextResponse.json({
+      deactivated: result.count > 0,
+      markedAbsentCount: finalizeStats.markedAbsentCount,
+      totalEnrolled: finalizeStats.totalEnrolled,
+    });
   } catch (error) {
     console.error("Deactivate attendance session error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
