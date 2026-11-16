@@ -8,7 +8,16 @@ export async function GET(
   try {
     const { classId } = await params;
     const students = await prisma.studentClass.findMany({
-      where: { classId: classId },
+      where: {
+        classId: classId,
+        student: {
+          role: "STUDENT",
+          isActive: true,
+          NOT: {
+            email: { startsWith: "guest_" },
+          },
+        },
+      },
       include: {
         student: {
           select: {

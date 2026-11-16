@@ -533,7 +533,21 @@ export function getCanonicalCourse(
 // STRICT RULE: NEVER mix subjects across different courses or semesters.
 export async function syncStudentCourseEnrollments(studentId?: string) {
   try {
-    const whereClause: any = { role: "STUDENT", isActive: true };
+    // Purge any accidental guest studentClass records
+    await prisma.studentClass.deleteMany({
+      where: {
+        OR: [
+          { student: { role: "GUEST" } },
+          { student: { email: { startsWith: "guest_" } } },
+        ],
+      },
+    }).catch(() => {});
+
+    const whereClause: any = {
+      role: "STUDENT",
+      isActive: true,
+      NOT: { email: { startsWith: "guest_" } },
+    };
     if (studentId) {
       whereClause.id = studentId;
     }

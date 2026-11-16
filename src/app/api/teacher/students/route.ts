@@ -49,7 +49,13 @@ export async function GET(request: NextRequest) {
       const enrollments = await prisma.studentClass.findMany({
         where: {
           classId: { in: classIds },
-          student: { isActive: true },
+          student: {
+            isActive: true,
+            role: "STUDENT",
+            NOT: {
+              email: { startsWith: "guest_" },
+            },
+          },
         },
         include: {
           student: {
@@ -117,6 +123,9 @@ export async function GET(request: NextRequest) {
         where: {
           role: "STUDENT",
           isActive: true,
+          NOT: {
+            email: { startsWith: "guest_" },
+          },
           department: teacherUser?.department || "Computer Science",
         },
         select: {

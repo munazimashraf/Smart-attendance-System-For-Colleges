@@ -45,7 +45,7 @@ export default function TeacherAttendancePage() {
   const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [dynamicQrCode, setDynamicQrCode] = useState<string | null>(null);
   const [qrActive, setQrActive] = useState(false);
-  const [countdownSeconds, setCountdownSeconds] = useState(5);
+  const [countdownSeconds, setCountdownSeconds] = useState(10);
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split("T")[0]);
   const [savingStudentId, setSavingStudentId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -137,17 +137,26 @@ export default function TeacherAttendancePage() {
           studentMap.set(s.id, { ...s, marked: false, status: "ABSENT" });
         }
 
-        // Attendance records (including non-registered students who scanned)
+        // Attendance records (including non-registered students / guests who scanned)
         for (const rec of records) {
           if (!rec.student) continue;
           const s = rec.student;
+          const isGuest =
+            s.role === "GUEST" ||
+            s.firstName === "Guest" ||
+            s.email?.startsWith("guest_") ||
+            rec.remarks?.toLowerCase().includes("guest");
+
           const isUnregistered =
+            isGuest ||
             !s.firstName ||
             s.firstName === "-" ||
             s.firstName === "Student" ||
             rec.remarks?.toLowerCase().includes("unregistered");
 
-          const studentDisplayName = isUnregistered
+          const studentDisplayName = isGuest
+            ? `Guest (${s.registrationNumber || "Student"})`
+            : isUnregistered
             ? "-"
             : `${s.firstName} ${s.lastName}`.trim();
 
@@ -157,6 +166,7 @@ export default function TeacherAttendancePage() {
             email: isUnregistered ? "-" : s.email,
             rollNumber: s.registrationNumber || "-",
             isUnregistered,
+            isGuest,
             marked: rec.status === "PRESENT",
             status: rec.status,
             checkInTime: rec.checkInTime,
@@ -376,7 +386,7 @@ export default function TeacherAttendancePage() {
 
         if (res.data?.code) {
           setDynamicQrCode(res.data.code);
-          setCountdownSeconds(5);
+          setCountdownSeconds(10);
           if (res.data.maxStudents) {
             setMaxStudentsLimit(res.data.maxStudents);
           }
@@ -389,12 +399,12 @@ export default function TeacherAttendancePage() {
     // Immediate initial fetch
     fetchDynamicQrCode();
 
-    // Rotate every 5000ms (5 seconds)
-    const rotateInterval = window.setInterval(fetchDynamicQrCode, 5000);
+    // Rotate every 10000ms (10 seconds)
+    const rotateInterval = window.setInterval(fetchDynamicQrCode, 10000);
 
     // Visual 1-second countdown ticker for the teacher UI
     const tickerInterval = window.setInterval(() => {
-      setCountdownSeconds((prev) => (prev <= 1 ? 5 : prev - 1));
+      setCountdownSeconds((prev) => (prev <= 1 ? 10 : prev - 1));
     }, 1000);
 
     return () => {
@@ -502,16 +512,28 @@ export default function TeacherAttendancePage() {
                 </p>
               </div>
 
-              <div className="flex items-center gap-6 bg-white/10 backdrop-blur-md px-5 py-3 rounded-2xl border border-white/20">
-                <div className="text-center">
-                  <p className="text-3xl font-black text-green-300">{presentCount}</p>
-                  <p className="text-xs text-blue-100 font-medium uppercase tracking-wide">Present</p>
+              <div className="flex flex-wrap items-center gap-4">
+                <div className="flex items-center gap-6 bg-white/10 backdrop-blur-md px-5 py-3 rounded-2xl border border-white/20">
+                  <div className="text-center">
+                    <p className="text-3xl font-black text-green-300">{presentCount}</p>
+                    <p className="text-xs text-blue-100 font-medium uppercase tracking-wide">Present</p>
+                  </div>
+                  <div className="w-px h-10 bg-white/20" />
+                  <div className="text-center">
+                    <p className="text-3xl font-black">{attendanceList.length}</p>
+                    <p className="text-xs text-blue-100 font-medium uppercase tracking-wide">Recorded</p>
+                  </div>
                 </div>
-                <div className="w-px h-10 bg-white/20" />
-                <div className="text-center">
-                  <p className="text-3xl font-black">{attendanceList.length}</p>
-                  <p className="text-xs text-blue-100 font-medium uppercase tracking-wide">Recorded</p>
-                </div>
+
+                <button
+                  onClick={() => exportAttendance("pdf", false)}
+                  disabled={exporting}
+                  className="inline-flex items-center gap-2 px-5 py-3 bg-white text-blue-800 hover:bg-blue-50 font-bold rounded-2xl shadow-sm text-sm transition shrink-0"
+                  title="Export Official PDF Report for this Class"
+                >
+                  <FileText className="w-4 h-4 text-red-600" />
+                  {exporting ? "Exporting PDF..." : "Export Class PDF"}
+                </button>
               </div>
             </div>
           </motion.div>
@@ -647,7 +669,7 @@ export default function TeacherAttendancePage() {
                         📱 Students must scan this live on-screen QR with their camera.
                       </p>
                       <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
-                        🛡️ Changes every 5s — forwarded photos or screenshots cannot be used.
+                        🛡️ Changes every 10s — forwarded photos or screenshots cannot be used.
                       </p>
                     </div>
 
@@ -686,18 +708,31 @@ export default function TeacherAttendancePage() {
                     <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">
                       {limitReached ? "Attendance Session Ended" : "QR is Currently Inactive"}
                     </p>
-                    <p className="text-xs text-gray-500 mt-1 mb-5">
-                      {limitReached
-                        ? "Export your report or click below to start a new attendance session."
-                        : "Click below to generate an active attendance session QR code."}
+                    <p className="text-xs text-gray-500 mt-1 mb-4">
+                      {presentCount > 0
+                        ? `Attendance recorded for ${presentCount} student(s). You can export your class PDF report below.`
+                        : "Click below to generate an active dynamic QR code for this class."}
                     </p>
-                    <button
-                      onClick={activateAttendance}
-                      disabled={markingAttendance}
-                      className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold shadow-sm transition"
-                    >
-                      {markingAttendance ? "Generating..." : "Activate QR Code"}
-                    </button>
+
+                    <div className="space-y-2">
+                      {presentCount > 0 && (
+                        <button
+                          onClick={() => exportAttendance("pdf", false)}
+                          disabled={exporting}
+                          className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm transition inline-flex items-center justify-center gap-2"
+                        >
+                          <Download className="w-4 h-4" />
+                          {exporting ? "Generating PDF..." : "Export Class Attendance PDF"}
+                        </button>
+                      )}
+                      <button
+                        onClick={activateAttendance}
+                        disabled={markingAttendance}
+                        className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-sm transition"
+                      >
+                        {markingAttendance ? "Generating..." : "Activate / Resume QR Code"}
+                      </button>
+                    </div>
                   </div>
                 )}
               </motion.div>
@@ -715,37 +750,49 @@ export default function TeacherAttendancePage() {
                 <div className="pt-2 border-t border-gray-100 dark:border-gray-800 space-y-2.5">
                   <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wider">Reports &amp; Actions</h4>
 
+                  {/* Primary Download Button for Added Classes */}
+                  <button
+                    onClick={() => exportAttendance("pdf", false)}
+                    disabled={exporting}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl text-sm font-bold shadow-sm transition"
+                  >
+                    <Download className="w-4 h-4" />
+                    {exporting ? "Generating PDF..." : "Export Class Attendance (PDF)"}
+                  </button>
+                  <p className="text-[11px] text-gray-500 text-center">
+                    Downloads official attendance report for this class. Class remains saved.
+                  </p>
+
                   {/* Standard Exports */}
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 gap-2 pt-1">
                     <button
                       onClick={() => exportAttendance("pdf", false)}
                       disabled={exporting}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-gray-800 dark:text-gray-200 rounded-xl text-xs font-semibold transition"
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-gray-800 dark:text-gray-200 rounded-xl text-xs font-semibold transition"
                     >
                       <FileText className="w-4 h-4 text-red-500" />
-                      Export PDF
+                      PDF Report
                     </button>
                     <button
                       onClick={() => exportAttendance("excel", false)}
                       disabled={exporting}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-gray-800 dark:text-gray-200 rounded-xl text-xs font-semibold transition"
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-gray-800 dark:text-gray-200 rounded-xl text-xs font-semibold transition"
                     >
                       <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-                      Export Excel
+                      Excel Report
                     </button>
                   </div>
 
-                  {/* Finish & Delete Temporary Class Button */}
-                  <button
-                    onClick={() => setConfirmFinishModal(true)}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl text-sm font-bold shadow-sm transition"
-                  >
-                    <Download className="w-4 h-4" />
-                    Finish Session &amp; Export PDF
-                  </button>
-                  <p className="text-[11px] text-gray-400 text-center">
-                    Downloads official PDF and cleans up temporary class.
-                  </p>
+                  {/* Finish & Clean Up Temporary Class Button */}
+                  <div className="pt-2 border-t border-gray-100 dark:border-gray-800 space-y-1.5">
+                    <button
+                      onClick={() => setConfirmFinishModal(true)}
+                      className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30 rounded-xl text-xs font-medium transition"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Clean Up Temporary Quick Class
+                    </button>
+                  </div>
 
                   <div className="pt-3">
                     <button
@@ -774,11 +821,20 @@ export default function TeacherAttendancePage() {
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2 self-start sm:self-auto">
+                  <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
                     <span className="text-xs px-3 py-1.5 bg-green-50 text-green-700 dark:bg-green-950/40 dark:text-green-300 rounded-lg font-bold border border-green-200 dark:border-green-800/40">
                       {presentCount} Present
                     </span>
                     <span className="text-xs text-gray-400">of {attendanceList.length}</span>
+                    <button
+                      onClick={() => exportAttendance("pdf", false)}
+                      disabled={exporting}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 rounded-lg text-xs font-bold border border-blue-200 dark:border-blue-800 transition"
+                      title="Download PDF attendance report for this class"
+                    >
+                      <Download className="w-3.5 h-3.5 text-blue-600" />
+                      Download PDF
+                    </button>
                   </div>
                 </div>
 
@@ -839,8 +895,13 @@ export default function TeacherAttendancePage() {
                                     : ""}
                                 </span>
                               </div>
-                              <p className="font-semibold text-xs text-gray-900 dark:text-white truncate">
+                              <p className="font-semibold text-xs text-gray-900 dark:text-white truncate flex items-center gap-1.5">
                                 {student.name}
+                                {student.isGuest && (
+                                  <span className="text-[10px] px-1.5 py-0.5 bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 rounded font-semibold">
+                                    Guest
+                                  </span>
+                                )}
                               </p>
                             </div>
 
@@ -898,7 +959,14 @@ export default function TeacherAttendancePage() {
                                   </span>
                                 </td>
                                 <td className="py-3 px-4 font-medium text-gray-800 dark:text-gray-200">
-                                  {student.name}
+                                  <span className="inline-flex items-center gap-1.5">
+                                    {student.name}
+                                    {student.isGuest && (
+                                      <span className="text-[10px] px-1.5 py-0.5 bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 rounded font-semibold">
+                                        Guest
+                                      </span>
+                                    )}
+                                  </span>
                                 </td>
                                 <td className="py-3 px-4">
                                   {student.marked ? (
@@ -1188,24 +1256,38 @@ export default function TeacherAttendancePage() {
                 </div>
 
                 <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-2">
-                  Finish Class &amp; Export Report?
+                  Attendance Report &amp; Class Options
                 </h3>
                 <p className="text-sm text-gray-600 dark:text-gray-300 mb-6">
-                  This will generate and download the complete <strong>PDF Attendance Report</strong> containing all scanned student roll numbers, and then cleanly delete this temporary class session from the database.
+                  Select whether you want to download the <strong>PDF Attendance Report</strong> while keeping your class saved, or delete the temporary class session from the system.
                 </p>
 
                 <div className="flex flex-col gap-2.5">
                   <button
-                    onClick={() => exportAttendance("pdf", true)}
+                    onClick={() => {
+                      setConfirmFinishModal(false);
+                      exportAttendance("pdf", false);
+                    }}
                     disabled={exporting}
-                    className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold shadow-sm transition flex items-center justify-center gap-2"
+                    className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-bold shadow-sm transition flex items-center justify-center gap-2"
                   >
                     <Download className="w-4 h-4" />
-                    {exporting ? "Generating PDF & Cleaning Up..." : "Yes, Download PDF & Delete Class"}
+                    Download PDF Report (Keep Class Safe)
+                  </button>
+                  <button
+                    onClick={() => {
+                      setConfirmFinishModal(false);
+                      exportAttendance("pdf", true);
+                    }}
+                    disabled={exporting}
+                    className="w-full py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-semibold shadow-sm transition flex items-center justify-center gap-2"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Download PDF &amp; Delete Temporary Class
                   </button>
                   <button
                     onClick={() => setConfirmFinishModal(false)}
-                    className="w-full py-2.5 border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 rounded-xl text-sm font-semibold hover:bg-gray-50 dark:hover:bg-slate-800 transition"
+                    className="w-full py-2 border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 rounded-xl text-xs font-medium hover:bg-gray-50 dark:hover:bg-slate-800 transition"
                   >
                     Cancel
                   </button>

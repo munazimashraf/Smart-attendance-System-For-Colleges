@@ -86,10 +86,16 @@ export async function POST(request: NextRequest) {
         registrationNumber: true,
         department: true,
         semester: true,
+        role: true,
+        isActive: true,
       },
     });
 
-    const isRegistered = !!student;
+    const isRegistered =
+      !!student &&
+      student.role === "STUDENT" &&
+      student.isActive &&
+      !student.email.startsWith("guest_");
 
     // If student is not registered in the system, create an unconfirmed guest entry so their roll number is saved for attendance & PDF export
     if (!student) {
@@ -98,15 +104,15 @@ export async function POST(request: NextRequest) {
       try {
         student = await prisma.user.create({
           data: {
-            firstName: "-", // Unregistered student has no name on record
-            lastName: "",
+            firstName: "Guest",
+            lastName: cleanRollNo,
             email: tempEmail,
             password: "unregistered_guest_scan",
-            role: "STUDENT",
+            role: "GUEST",
             registrationNumber: cleanRollNo,
             department: attendanceSession.class.department || "Computer Science",
             semester: attendanceSession.class.semester || 1,
-            isActive: false, // marked as inactive/unregistered
+            isActive: false, // marked as inactive/guest so they never appear in student lists
           },
           select: {
             id: true,
@@ -116,6 +122,8 @@ export async function POST(request: NextRequest) {
             registrationNumber: true,
             department: true,
             semester: true,
+            role: true,
+            isActive: true,
           },
         });
       } catch {
@@ -129,6 +137,8 @@ export async function POST(request: NextRequest) {
             registrationNumber: true,
             department: true,
             semester: true,
+            role: true,
+            isActive: true,
           },
         });
         if (!student) {
@@ -139,20 +149,31 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // 3. Automatically ensure enrollment in this class
-    await prisma.studentClass.upsert({
-      where: {
-        studentId_classId: {
+    // 3. Automatically ensure enrollment in this class ONLY for registered students!
+    // Guest attendance must NOT save to the student list!
+    if (isRegistered) {
+      await prisma.studentClass.upsert({
+        where: {
+          studentId_classId: {
+            studentId: student.id,
+            classId: attendanceSession.classId,
+          },
+        },
+        update: {},
+        create: {
           studentId: student.id,
           classId: attendanceSession.classId,
         },
-      },
-      update: {},
-      create: {
-        studentId: student.id,
-        classId: attendanceSession.classId,
-      },
-    });
+      });
+    } else {
+      // Ensure guest has no studentClass record (clean up any previous stray record)
+      await prisma.studentClass.deleteMany({
+        where: {
+          studentId: student.id,
+          classId: attendanceSession.classId,
+        },
+      }).catch(() => {});
+    }
 
     // 4. Mark attendance for today (set to local midnight)
     const forwardedFor = request.headers.get("x-forwarded-for");
@@ -161,7 +182,7 @@ export async function POST(request: NextRequest) {
       request.headers.get("x-real-ip") ||
       "unknown";
 
-    const remarksText = isRegistered ? "Registered Student" : "Unregistered Roll Number";
+    const remarksText = isRegistered ? "Registered Student" : "Guest Attendance";
 
     const attendance = await prisma.attendance.upsert({
       where: {

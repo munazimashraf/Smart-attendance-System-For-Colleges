@@ -124,21 +124,24 @@ export async function POST(request: NextRequest) {
     }
 
     const formattedData = attendanceRecords.map((record) => {
-      const isUnregistered =
+      const isGuestOrUnregistered =
         !record.student.firstName ||
         record.student.firstName === "-" ||
+        record.student.firstName === "Guest" ||
         record.student.firstName === "Student" ||
+        record.student.email.startsWith("guest_") ||
+        record.remarks?.toLowerCase().includes("guest") ||
         record.remarks?.toLowerCase().includes("unregistered");
 
-      const studentName = isUnregistered
-        ? "-"
+      const studentName = isGuestOrUnregistered
+        ? `Guest (${record.student.registrationNumber || "Student"})`
         : `${record.student.firstName} ${record.student.lastName}`.trim();
 
       return {
         Date: new Date(record.date).toLocaleDateString("en-IN"),
         "Student Name": studentName,
         "Roll Number": record.student.registrationNumber || "-",
-        Email: isUnregistered ? "-" : record.student.email,
+        Email: isGuestOrUnregistered ? "-" : record.student.email,
         Class: record.class.name,
         Semester: record.class.semester != null ? String(record.class.semester) : "-",
         "Registered Date": record.class.createdAt
@@ -147,7 +150,7 @@ export async function POST(request: NextRequest) {
         Subject: record.class.subject,
         Status: record.status,
         Method: record.method,
-        Remarks: record.remarks || (isUnregistered ? "Unregistered Roll No." : "-"),
+        Remarks: record.remarks || (isGuestOrUnregistered ? "Guest Attendance" : "-"),
       };
     });
 

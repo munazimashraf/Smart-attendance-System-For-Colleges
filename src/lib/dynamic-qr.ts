@@ -5,8 +5,8 @@ const QR_SECRET =
   process.env.DATABASE_URL ||
   "iust_smart_attendance_dynamic_qr_secret_salt_2026";
 
-export const QR_INTERVAL_MS = 5000; // QR rotates every 5 seconds
-export const QR_GRACE_WINDOWS = 3; // Allow current window + previous 3 windows (~15s network grace)
+export const QR_INTERVAL_MS = 10000; // QR rotates every 10 seconds
+export const QR_GRACE_WINDOWS = 2; // Allow current window + previous 2 windows (~20s network grace)
 
 // In-memory registry for session limits: masterToken -> { maxStudents: number, classId: string, createdAt: number }
 const sessionLimitRegistry = new Map<string, { maxStudents: number; classId: string; createdAt: number }>();
