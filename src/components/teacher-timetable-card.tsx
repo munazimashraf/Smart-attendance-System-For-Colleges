@@ -72,6 +72,56 @@ const OFFICIAL_FALLBACK_DOC: TimetableDoc = {
   isDefault: true,
 };
 
+async function compressImageClientSide(file: File): Promise<File> {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        const MAX_DIM = 1920;
+        let width = img.width;
+        let height = img.height;
+
+        if (width > height) {
+          if (width > MAX_DIM) {
+            height = Math.round((height * MAX_DIM) / width);
+            width = MAX_DIM;
+          }
+        } else {
+          if (height > MAX_DIM) {
+            width = Math.round((width * MAX_DIM) / height);
+            height = MAX_DIM;
+          }
+        }
+
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return resolve(file);
+
+        ctx.drawImage(img, 0, 0, width, height);
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) return resolve(file);
+            const compressed = new File([blob], file.name.replace(/\.[^/.]+$/, ".jpg"), {
+              type: "image/jpeg",
+              lastModified: Date.now(),
+            });
+            resolve(compressed);
+          },
+          "image/jpeg",
+          0.85
+        );
+      };
+      img.onerror = () => resolve(file);
+      img.src = e.target?.result as string;
+    };
+    reader.onerror = () => resolve(file);
+    reader.readAsDataURL(file);
+  });
+}
+
 export function TeacherTimetableCard({
   teacherId,
   isHodOrAdmin: _isHodOrAdmin = false,
@@ -94,7 +144,20 @@ export function TeacherTimetableCard({
   const [zoomLevel, setZoomLevel] = useState(1);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const storageKey = `teacher_timetable_doc_${teacherId || "current"}`;
+
   useEffect(() => {
+    // Check localStorage first for instant display without flicker
+    try {
+      const cached = localStorage.getItem(storageKey);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed?.url) {
+          setTimetableDoc(parsed);
+        }
+      }
+    } catch (_e) {}
+
     fetchTimetableData();
   }, [teacherId]);
 
@@ -107,15 +170,23 @@ export function TeacherTimetableCard({
       const res = await axios.get(url);
       if (res.data.document) {
         setTimetableDoc(res.data.document);
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(res.data.document));
+        } catch (_e) {}
       } else {
         // Fall back to official departmental timetable photo
         setTimetableDoc(OFFICIAL_FALLBACK_DOC);
+        try {
+          localStorage.removeItem(storageKey);
+        } catch (_e) {}
       }
       setDbSlots(res.data.dbSlots || []);
       setFallbackSlots(res.data.fallbackSlots || []);
     } catch (err: any) {
       console.error("Failed to load teacher timetable:", err);
-      setTimetableDoc(OFFICIAL_FALLBACK_DOC);
+      if (!timetableDoc) {
+        setTimetableDoc(OFFICIAL_FALLBACK_DOC);
+      }
     } finally {
       setLoading(false);
     }
@@ -153,8 +224,19 @@ export function TeacherTimetableCard({
 
     try {
       setUploading(true);
+
+      // Compress client-side if it's an image larger than 500KB for instant upload
+      let fileToSend = selectedFile;
+      if (selectedFile.type.startsWith("image/") && selectedFile.size > 500 * 1024) {
+        try {
+          fileToSend = await compressImageClientSide(selectedFile);
+        } catch (_cErr) {
+          fileToSend = selectedFile;
+        }
+      }
+
       const formData = new FormData();
-      formData.append("file", selectedFile);
+      formData.append("file", fileToSend);
       if (teacherId) {
         formData.append("teacherId", teacherId);
       }
@@ -165,6 +247,9 @@ export function TeacherTimetableCard({
 
       toast.success(res.data.message || "Timetable photo uploaded successfully!");
       setTimetableDoc(res.data.document);
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(res.data.document));
+      } catch (_e) {}
       setShowUploadModal(false);
       setSelectedFile(null);
       setFilePreview(null);
@@ -185,6 +270,9 @@ export function TeacherTimetableCard({
       await axios.delete(url);
       toast.success("Custom timetable removed. Switched to official department photo.");
       setTimetableDoc(OFFICIAL_FALLBACK_DOC);
+      try {
+        localStorage.removeItem(storageKey);
+      } catch (_e) {}
     } catch (err: any) {
       toast.error(err?.response?.data?.error || "Failed to delete timetable");
     }

@@ -96,17 +96,34 @@ export async function GET(request: NextRequest) {
             email: true,
             department: true,
             subject: true,
+            timetableDocUrl: true,
+            timetableDocName: true,
+            timetableDocType: true,
+            timetableDocTime: true,
           },
           orderBy: { firstName: "asc" },
         });
 
         const metadata = await readMetadata();
 
-        const teachersWithStatus = allTeachers.map((t) => ({
-          ...t,
-          hasUploadedTimetable: !!metadata[t.id],
-          timetableDoc: metadata[t.id] || null,
-        }));
+        const teachersWithStatus = allTeachers.map((t) => {
+          const doc = t.timetableDocUrl
+            ? {
+                url: t.timetableDocUrl,
+                fileName: t.timetableDocName || "timetable.png",
+                fileType: t.timetableDocType || "image/png",
+                uploadedAt: t.timetableDocTime ? t.timetableDocTime.toISOString() : new Date().toISOString(),
+                uploadedBy: `${t.firstName} ${t.lastName}`,
+                isDefault: false,
+              }
+            : metadata[t.id] || null;
+
+          return {
+            ...t,
+            hasUploadedTimetable: !!doc,
+            timetableDoc: doc,
+          };
+        });
 
         return NextResponse.json({ teachers: teachersWithStatus });
       }
@@ -130,6 +147,10 @@ export async function GET(request: NextRequest) {
         email: true,
         department: true,
         subject: true,
+        timetableDocUrl: true,
+        timetableDocName: true,
+        timetableDocType: true,
+        timetableDocTime: true,
       },
     });
 
@@ -195,9 +216,20 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // 3. Document metadata
+    // 3. Document metadata (check database first, fallback to metadata file / memory)
     const metadata = await readMetadata();
-    const documentInfo = metadata[targetTeacherId] || null;
+    let documentInfo = metadata[targetTeacherId] || null;
+
+    if (teacher && (teacher as any).timetableDocUrl) {
+      documentInfo = {
+        url: (teacher as any).timetableDocUrl,
+        fileName: (teacher as any).timetableDocName || "Teacher_Timetable.jpg",
+        fileType: (teacher as any).timetableDocType || "image/jpeg",
+        uploadedAt: (teacher as any).timetableDocTime ? (teacher as any).timetableDocTime.toISOString() : new Date().toISOString(),
+        uploadedBy: `${teacher.firstName} ${teacher.lastName}`,
+        isDefault: false,
+      };
+    }
 
     return NextResponse.json({
       teacher,
@@ -282,9 +314,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid file buffer" }, { status: 400 });
     }
 
-    let documentUrl = "";
-
-    // Save to filesystem if possible
+    // Save to filesystem if possible (local development backup)
     try {
       if (!existsSync(TIMETABLES_DIR)) {
         await mkdir(TIMETABLES_DIR, { recursive: true });
@@ -293,20 +323,37 @@ export async function POST(request: NextRequest) {
       const diskFilename = `tt-${targetTeacherId}-${Date.now()}${ext}`;
       const filepath = join(TIMETABLES_DIR, diskFilename);
       await writeFile(filepath, fileBuffer);
-      documentUrl = `/timetables/${diskFilename}`;
     } catch {
-      // Serverless read-only fallback: store base64 data URI
-      const base64 = fileBuffer.toString("base64");
-      documentUrl = `data:${fileType};base64,${base64}`;
+      // Ephemeral serverless container
     }
 
+    // Always create base64 data URI for guaranteed persistence across Vercel serverless cold starts
+    const base64DataUri = `data:${fileType};base64,${fileBuffer.toString("base64")}`;
+    const persistentUrl = base64DataUri;
+
     const record = {
-      url: documentUrl,
+      url: persistentUrl,
       fileName,
       fileType,
       uploadedAt: new Date().toISOString(),
       uploadedBy: `${(session.user as any)?.firstName || ""} (${currentUserRole})`,
+      isDefault: false,
     };
+
+    // Save permanently into PostgreSQL database record for this teacher
+    try {
+      await prisma.user.update({
+        where: { id: targetTeacherId },
+        data: {
+          timetableDocUrl: persistentUrl,
+          timetableDocName: fileName,
+          timetableDocType: fileType,
+          timetableDocTime: new Date(),
+        },
+      });
+    } catch (dbErr) {
+      console.warn("Could not save timetable doc to user database record:", dbErr);
+    }
 
     await writeMetadata(targetTeacherId, record);
 
@@ -337,6 +384,21 @@ export async function DELETE(request: NextRequest) {
 
     if (currentUserRole === "TEACHER" && targetTeacherId !== currentUserId) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    // Clear database fields
+    try {
+      await prisma.user.update({
+        where: { id: targetTeacherId },
+        data: {
+          timetableDocUrl: null,
+          timetableDocName: null,
+          timetableDocType: null,
+          timetableDocTime: null,
+        },
+      });
+    } catch (dbErr) {
+      console.warn("Could not clear timetable doc in database:", dbErr);
     }
 
     const metadata = await readMetadata();

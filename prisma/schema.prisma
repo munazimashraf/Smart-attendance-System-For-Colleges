@@ -26,6 +26,10 @@ model User {
   semester           Int?
   phone              String?
   avatar             String?
+  timetableDocUrl    String?   @db.Text
+  timetableDocName   String?
+  timetableDocType   String?
+  timetableDocTime   DateTime?
   registrationNumber String?   @unique
   lastLogin          DateTime?
   isActive           Boolean   @default(true)
