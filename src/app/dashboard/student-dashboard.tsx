@@ -14,6 +14,9 @@ interface StudentClassSummary {
   subject: string;
   instructor: string;
   attendance: number;
+  classesTaken?: number;
+  presentCount?: number;
+  absentCount?: number;
 }
 
 export default function StudentDashboard() {
@@ -148,44 +151,79 @@ export default function StudentDashboard() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-            {classes.map((cls, index) => (
-              <motion.div
-                key={cls.id}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.1 }}
-                className="bg-white dark:bg-slate-900 rounded-xl shadow-sm p-4 sm:p-5 hover:shadow-lg transition border border-gray-100 dark:border-gray-800"
-              >
-                <div className="flex items-start justify-between mb-3">
-                  <div className="min-w-0 mr-2">
-                    <h4 className="font-bold text-sm sm:text-base text-gray-900 dark:text-white leading-tight">{cls.name}</h4>
-                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{cls.subject}</p>
-                  </div>
-                  <div className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center flex-shrink-0">
-                    <BookOpen className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                  </div>
-                </div>
+            {classes.map((cls, index) => {
+              const classesTaken = cls.classesTaken ?? 0;
+              const presentCount = cls.presentCount ?? 0;
+              const hasClasses = classesTaken > 0;
 
-                <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">{cls.instructor}</p>
+              return (
+                <motion.div
+                  key={cls.id}
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: index * 0.1 }}
+                  className="bg-white dark:bg-slate-900 rounded-xl shadow-sm p-4 sm:p-5 hover:shadow-lg transition border border-gray-100 dark:border-gray-800 flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex items-start justify-between mb-3">
+                      <div className="min-w-0 mr-2">
+                        <h4 className="font-bold text-sm sm:text-base text-gray-900 dark:text-white leading-tight">{cls.name}</h4>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 font-medium">{cls.subject}</p>
+                      </div>
+                      <div className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center flex-shrink-0">
+                        <BookOpen className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                      </div>
+                    </div>
 
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs text-gray-500">Attendance</span>
-                    <span className={`font-bold text-sm ${getAttendanceColor(cls.attendance)}`}>{cls.attendance}%</span>
-                  </div>
-                  <div className="w-full h-1.5 bg-gray-100 dark:bg-gray-700 rounded-full overflow-hidden">
-                    <div className={`h-full rounded-full ${getBarColor(cls.attendance)}`} style={{ width: `${cls.attendance}%` }} />
-                  </div>
-                </div>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">{cls.instructor}</p>
 
-                {cls.attendance < 75 && (
-                  <div className="mt-3 p-2 bg-yellow-50 dark:bg-yellow-900/20 rounded-lg text-yellow-700 dark:text-yellow-400 text-xs flex items-center gap-1.5">
-                    <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
-                    Below required attendance
+                    {/* Classes Taken & Attended Info Badge */}
+                    <div className="flex items-center justify-between text-xs py-1.5 px-2.5 mb-3 rounded-lg bg-gray-50 dark:bg-slate-800/60 border border-gray-100 dark:border-gray-800">
+                      <div className="flex items-center gap-1.5 text-gray-600 dark:text-gray-300">
+                        <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 flex-shrink-0" />
+                        <span className="text-[11px] font-medium">Classes Taken:</span>
+                        <span className="font-bold text-gray-900 dark:text-white">{classesTaken}</span>
+                      </div>
+                      <div className="text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                        Attended: <strong className="text-emerald-600 dark:text-emerald-400 font-bold">{presentCount}</strong>
+                        <span className="text-gray-400">/{classesTaken}</span>
+                      </div>
+                    </div>
                   </div>
-                )}
-              </motion.div>
-            ))}
+
+                  <div>
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs text-gray-500">Attendance</span>
+                        <span className={`font-bold text-sm ${!hasClasses ? "text-gray-400 dark:text-gray-500" : getAttendanceColor(cls.attendance)}`}>
+                          {!hasClasses ? "0%" : `${cls.attendance}%`}
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 bg-gray-100 dark:bg-gray-700 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${!hasClasses ? "bg-gray-300 dark:bg-gray-700" : getBarColor(cls.attendance)}`}
+                          style={{ width: `${!hasClasses ? 0 : cls.attendance}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    {hasClasses && cls.attendance < 75 && (
+                      <div className="mt-3 p-2 bg-yellow-50 dark:bg-yellow-900/20 rounded-lg text-yellow-700 dark:text-yellow-400 text-xs flex items-center gap-1.5">
+                        <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                        Below required attendance (75%)
+                      </div>
+                    )}
+
+                    {!hasClasses && (
+                      <div className="mt-2.5 p-1.5 bg-slate-50 dark:bg-slate-800/40 rounded-lg text-slate-500 dark:text-slate-400 text-[11px] flex items-center gap-1.5">
+                        <Clock className="w-3 h-3 text-slate-400 flex-shrink-0" />
+                        No attendance taken yet
+                      </div>
+                    )}
+                  </div>
+                </motion.div>
+              );
+            })}
           </div>
         )}
       </div>

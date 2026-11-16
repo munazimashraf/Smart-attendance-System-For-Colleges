@@ -38,6 +38,8 @@ interface AllottedClass {
   };
   timetableEntries?: TimetableSlot[];
   attendance?: number;
+  classesTaken?: number;
+  presentCount?: number;
 }
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -74,14 +76,16 @@ export default function StudentClassesPage() {
 
       // Merge attendance if stats succeeded
       if (statsRes.status === "fulfilled" && statsRes.value.data?.classes) {
-        const statsMap = new Map<string, number>();
+        const statsMap = new Map<string, any>();
         statsRes.value.data.classes.forEach((sc: any) => {
-          statsMap.set(sc.id, sc.attendance ?? 0);
+          statsMap.set(sc.id, sc);
         });
 
         classList = classList.map((c) => ({
           ...c,
-          attendance: statsMap.has(c.id) ? statsMap.get(c.id) : 0,
+          attendance: statsMap.get(c.id)?.attendance ?? 0,
+          classesTaken: statsMap.get(c.id)?.classesTaken ?? 0,
+          presentCount: statsMap.get(c.id)?.presentCount ?? 0,
         }));
       }
 
@@ -260,26 +264,45 @@ export default function StudentClassesPage() {
 
                   {/* Attendance bar and action button */}
                   <div className="mt-5 pt-3 border-t border-gray-100 dark:border-gray-800 space-y-3">
+                    {/* Classes Taken & Attended Info Badge */}
+                    <div className="flex items-center justify-between text-xs py-1.5 px-2.5 rounded-lg bg-gray-50 dark:bg-slate-800/60 border border-gray-100 dark:border-gray-800">
+                      <div className="flex items-center gap-1.5 text-gray-600 dark:text-gray-300">
+                        <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 flex-shrink-0" />
+                        <span className="text-[11px] font-medium">Classes Taken:</span>
+                        <span className="font-bold text-gray-900 dark:text-white">{cls.classesTaken ?? 0}</span>
+                      </div>
+                      <div className="text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                        Attended: <strong className="text-emerald-600 dark:text-emerald-400 font-bold">{cls.presentCount ?? 0}</strong>
+                        <span className="text-gray-400">/{cls.classesTaken ?? 0}</span>
+                      </div>
+                    </div>
+
                     {cls.attendance !== undefined && (
                       <div className="space-y-1">
                         <div className="flex justify-between text-xs">
                           <span className="text-gray-500">Attendance</span>
                           <span
                             className={`font-bold ${
-                              cls.attendance >= 75
+                              (cls.classesTaken ?? 0) === 0
+                                ? "text-gray-400 dark:text-gray-500"
+                                : cls.attendance >= 75
                                 ? "text-green-600 dark:text-green-400"
                                 : "text-amber-600 dark:text-amber-400"
                             }`}
                           >
-                            {cls.attendance}%
+                            {(cls.classesTaken ?? 0) === 0 ? "0%" : `${cls.attendance}%`}
                           </span>
                         </div>
                         <div className="w-full h-1.5 bg-gray-100 dark:bg-slate-800 rounded-full overflow-hidden">
                           <div
                             className={`h-full rounded-full ${
-                              cls.attendance >= 75 ? "bg-green-500" : "bg-amber-500"
+                              (cls.classesTaken ?? 0) === 0
+                                ? "bg-gray-300 dark:bg-gray-700"
+                                : cls.attendance >= 75
+                                ? "bg-green-500"
+                                : "bg-amber-500"
                             }`}
-                            style={{ width: `${Math.min(cls.attendance, 100)}%` }}
+                            style={{ width: `${(cls.classesTaken ?? 0) === 0 ? 0 : Math.min(cls.attendance, 100)}%` }}
                           />
                         </div>
                       </div>
