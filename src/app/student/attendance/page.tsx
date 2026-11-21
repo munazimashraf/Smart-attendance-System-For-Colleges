@@ -105,7 +105,7 @@ function AttendanceCheckInContent() {
         {/* Footer */}
         <footer className="max-w-md w-full mx-auto text-center pt-4 border-t border-gray-100 dark:border-gray-900">
           <p className="text-[10px] tracking-wider uppercase font-semibold text-gray-400 dark:text-gray-500">
-            Developed By <span className="text-gray-600 dark:text-gray-300 font-bold">MAB</span>
+            Developed By <span className="text-gray-600 dark:text-gray-300 font-bold">Munazim Ashraf Bhat</span>
           </p>
         </footer>
       </div>
