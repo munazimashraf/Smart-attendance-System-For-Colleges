@@ -116,13 +116,56 @@ export async function PUT(
     }
 
     // Update user record
-    await prisma.user.update({
+    const updatedUserBase = await prisma.user.update({
       where: { id },
       data: updateData,
     });
 
+    const isTeacher = (updateData.role || updatedUserBase.role) === "TEACHER";
+
     // Handle class allotments
-    if (Array.isArray(assignedClassIds)) {
+    if (isTeacher && Array.isArray(assignedClassIds)) {
+      // Find fallback admin
+      const sessionUserId = (session?.user as any)?.id;
+      const fallbackAdmin =
+        (sessionUserId ? await prisma.user.findUnique({ where: { id: sessionUserId } }) : null) ||
+        (await prisma.user.findFirst({ where: { role: { in: ["ADMIN", "HOD"] } } }));
+      const fallbackAdminId = fallbackAdmin?.id || id;
+
+      // Currently assigned teacher classes
+      const currentTeacherClasses = await prisma.class.findMany({
+        where: { teacherId: id },
+        select: { id: true },
+      });
+      const currentClassIds = new Set(currentTeacherClasses.map((c) => c.id));
+      const targetClassIds = new Set(assignedClassIds as string[]);
+
+      // Unassign / remove classes from this teacher
+      const toRemove = [...currentClassIds].filter((cid) => !targetClassIds.has(cid));
+      if (toRemove.length > 0 && fallbackAdminId !== id) {
+        await prisma.class.updateMany({
+          where: { id: { in: toRemove } },
+          data: { teacherId: fallbackAdminId },
+        });
+        await prisma.timetable.updateMany({
+          where: { classId: { in: toRemove } },
+          data: { teacherId: fallbackAdminId },
+        });
+      }
+
+      // Add newly allotted classes to this teacher
+      const toAdd = [...targetClassIds].filter((cid) => !currentClassIds.has(cid));
+      if (toAdd.length > 0) {
+        await prisma.class.updateMany({
+          where: { id: { in: toAdd } },
+          data: { teacherId: id },
+        });
+        await prisma.timetable.updateMany({
+          where: { classId: { in: toAdd } },
+          data: { teacherId: id },
+        });
+      }
+    } else if (Array.isArray(assignedClassIds)) {
       // Synchronize student class enrollments
       await prisma.studentClass.deleteMany({
         where: { studentId: id },

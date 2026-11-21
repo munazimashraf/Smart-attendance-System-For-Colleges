@@ -12,12 +12,21 @@ export async function PUT(
     const session = await auth();
     const role = (session?.user as any)?.role;
     
-    if (role !== "ADMIN") {
+    if (role !== "ADMIN" && role !== "HOD") {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const { classId } = await params;
     const { name, section, subject, semester, teacherId, dayOfWeek, startTime, endTime } = await request.json();
+
+    let finalTeacherId = teacherId;
+    if (!finalTeacherId) {
+      const sessionUserId = (session?.user as any)?.id;
+      const fallbackAdmin =
+        (sessionUserId ? await prisma.user.findUnique({ where: { id: sessionUserId } }) : null) ||
+        (await prisma.user.findFirst({ where: { role: { in: ["ADMIN", "HOD"] } } }));
+      finalTeacherId = fallbackAdmin?.id;
+    }
 
     const updatedClass = await prisma.class.update({
       where: { id: classId },
@@ -26,7 +35,7 @@ export async function PUT(
         section,
         subject,
         semester,
-        teacherId,
+        teacherId: finalTeacherId,
       },
       include: {
         teacher: {
@@ -39,12 +48,12 @@ export async function PUT(
         },
       },
     });
-    if (Number.isInteger(dayOfWeek) && startTime && endTime) {
+    if (Number.isInteger(dayOfWeek) && startTime && endTime && finalTeacherId) {
       await prisma.timetable.upsert({
         where: {
           classId_teacherId_dayOfWeek_startTime: {
             classId,
-            teacherId,
+            teacherId: finalTeacherId,
             dayOfWeek,
             startTime: timeOnly(startTime),
           },
@@ -52,7 +61,7 @@ export async function PUT(
         update: { endTime: timeOnly(endTime), isActive: true },
         create: {
           classId,
-          teacherId,
+          teacherId: finalTeacherId,
           dayOfWeek,
           startTime: timeOnly(startTime),
           endTime: timeOnly(endTime),

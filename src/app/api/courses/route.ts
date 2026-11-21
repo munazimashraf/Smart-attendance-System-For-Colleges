@@ -241,8 +241,17 @@ export async function PUT(request: NextRequest) {
     }
 
     let activeTeacherId = existingClass.teacherId;
+    let teacherUpdated = false;
 
-    if (teacherId) {
+    if (teacherId === "" || teacherId === null || teacherId === "UNASSIGN") {
+      // Admin requested to remove/unassign the teacher
+      const sessionUserId = (session?.user as any)?.id;
+      const fallbackAdmin =
+        (sessionUserId ? await prisma.user.findUnique({ where: { id: sessionUserId } }) : null) ||
+        (await prisma.user.findFirst({ where: { role: { in: ["ADMIN", "HOD"] } } }));
+      activeTeacherId = fallbackAdmin?.id || existingClass.teacherId;
+      teacherUpdated = true;
+    } else if (teacherId) {
       const teacher = await prisma.user.findUnique({
         where: { id: teacherId },
         select: { id: true, firstName: true, lastName: true, role: true },
@@ -252,11 +261,12 @@ export async function PUT(request: NextRequest) {
         return NextResponse.json({ error: "Selected user is not a valid teacher" }, { status: 400 });
       }
       activeTeacherId = teacher.id;
+      teacherUpdated = true;
     }
 
     await prisma.$transaction(async (tx) => {
-      // 1. Update teacher if specified
-      if (teacherId && activeTeacherId) {
+      // 1. Update teacher if specified or unassigned
+      if (teacherUpdated) {
         await tx.class.update({
           where: { id: classId },
           data: { teacherId: activeTeacherId },
@@ -279,7 +289,7 @@ export async function PUT(request: NextRequest) {
         await tx.timetable.createMany({
           data: timetableData,
         });
-      } else if (teacherId && activeTeacherId) {
+      } else if (teacherUpdated) {
         // Just update teacherId on existing timetable entries
         await tx.timetable.updateMany({
           where: { classId },

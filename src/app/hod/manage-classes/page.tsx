@@ -236,7 +236,7 @@ export default function ManageClassesPage() {
                       onChange={(e) => setEditForm({ ...editForm, teacherId: e.target.value })}
                       className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
                     >
-                      <option value="">Select a teacher</option>
+                      <option value="">-- No Teacher Assigned (Unassign/Remove) --</option>
                       {teachers.map((teacher) => (
                         <option key={teacher.id} value={teacher.id}>
                           {teacher.firstName} {teacher.lastName}

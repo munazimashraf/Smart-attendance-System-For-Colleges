@@ -374,7 +374,10 @@ function ManageUsersContent() {
 
   const openEditModal = (user: User) => {
     setEditingUser(user);
-    const existingClassIds = user.studentClasses?.map((sc) => sc.class.id) || [];
+    const existingClassIds =
+      user.role === "TEACHER"
+        ? (user.teacherClasses?.map((tc) => tc.id) || [])
+        : (user.studentClasses?.map((sc) => sc.class.id) || []);
 
     setEditForm({
       firstName: user.firstName || "",
@@ -390,6 +393,37 @@ function ManageUsersContent() {
       assignedClassIds: existingClassIds,
     });
     setShowPassword(false);
+  };
+
+  const handleRemoveTeacherClass = async (teacher: User, classId: string, subjectName: string) => {
+    if (
+      !confirm(
+        `Are you sure you want to remove the allotted subject "${subjectName}" from ${teacher.firstName} ${teacher.lastName}?`
+      )
+    ) {
+      return;
+    }
+
+    try {
+      await axios.post("/api/teachers/unassign", { classId, teacherId: teacher.id });
+      toast.success(`Removed "${subjectName}" from ${teacher.firstName} ${teacher.lastName}`);
+
+      // Optimistically update local state
+      setUsers((prev) =>
+        prev.map((u) => {
+          if (u.id === teacher.id) {
+            return {
+              ...u,
+              teacherClasses: (u.teacherClasses || []).filter((tc) => tc.id !== classId),
+            };
+          }
+          return u;
+        })
+      );
+      fetchUsers();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || "Failed to remove subject from teacher");
+    }
   };
 
   const closeEditModal = () => {
@@ -466,7 +500,7 @@ function ManageUsersContent() {
         payload.password = editForm.password.trim();
       }
 
-      if (editForm.role === "STUDENT") {
+      if (editForm.role === "STUDENT" || editForm.role === "TEACHER") {
         payload.assignedClassIds = editForm.assignedClassIds;
       }
 
@@ -1284,9 +1318,22 @@ function ManageUsersContent() {
                                     {teacherClasses.map((tc, i) => (
                                       <span
                                         key={i}
-                                        className="px-2 py-0.5 rounded-md bg-purple-50 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 text-xs font-semibold"
+                                        className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-md bg-purple-50 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 text-xs font-semibold group"
                                       >
-                                        {tc.subject} ({tc.name})
+                                        <span>
+                                          {tc.subject} ({tc.name})
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleRemoveTeacherClass(user, tc.id, tc.subject);
+                                          }}
+                                          title={`Remove ${tc.subject} from ${user.firstName}`}
+                                          className="p-0.5 rounded hover:bg-purple-200 dark:hover:bg-purple-800 text-purple-600 hover:text-red-600 dark:text-purple-300 dark:hover:text-red-400 transition"
+                                        >
+                                          <X className="w-3 h-3" />
+                                        </button>
                                       </span>
                                     ))}
                                   </div>
@@ -1787,6 +1834,141 @@ function ManageUsersContent() {
                                             Sec {cls.section} • Sem {cls.semester}
                                           </p>
                                         </div>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Teacher Subject Allotment Manager */}
+                  {editForm.role === "TEACHER" && (
+                    <div className="pt-2 border-t border-gray-100 dark:border-gray-800 space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                          <h3 className="text-xs font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400 flex items-center gap-1.5">
+                            <BookOpen className="w-4 h-4" />
+                            <span>Teacher Subject Allotments</span>
+                          </h3>
+                          <p className="text-xs text-gray-500 dark:text-gray-400">
+                            Remove allotted subjects or assign new subjects to this teacher.
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300 px-3 py-1 rounded-full w-fit">
+                            {editForm.assignedClassIds.length} Subjects Allotted
+                          </span>
+                          {editForm.assignedClassIds.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (confirm("Remove all allotted subjects from this teacher?")) {
+                                  setEditForm((prev) => ({ ...prev, assignedClassIds: [] }));
+                                }
+                              }}
+                              className="text-xs font-bold text-red-600 dark:text-red-400 hover:underline px-2 py-1 rounded-md hover:bg-red-50 dark:hover:bg-red-950/30 transition"
+                            >
+                              Remove All
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Currently Allotted Subjects Pills */}
+                      {editForm.assignedClassIds.length > 0 ? (
+                        <div className="p-3 bg-purple-50/60 dark:bg-purple-950/20 border border-purple-100 dark:border-purple-900/40 rounded-xl space-y-2">
+                          <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-900 dark:text-purple-300">
+                            Currently Allotted Subjects:
+                          </label>
+                          <div className="flex flex-wrap gap-2">
+                            {editForm.assignedClassIds.map((cid) => {
+                              const cls = availableClasses.find((c) => c.id === cid);
+                              const label = cls ? `${cls.subject} (${cls.name})` : cid;
+                              return (
+                                <span
+                                  key={cid}
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-purple-200 dark:border-purple-800 text-xs font-semibold text-purple-700 dark:text-purple-300 shadow-sm"
+                                >
+                                  <span>{label}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleClass(cid)}
+                                    className="p-0.5 rounded hover:bg-red-100 text-gray-400 hover:text-red-600 dark:hover:bg-red-950/40 dark:hover:text-red-400 transition"
+                                    title="Remove this subject allotment"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                  </button>
+                                </span>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
+                          <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                          <span>No subjects currently allotted to this teacher. Select subjects below to allot them.</span>
+                        </div>
+                      )}
+
+                      {/* Available Subjects Selection Checklist */}
+                      <div className="space-y-3 max-h-60 overflow-y-auto pr-1">
+                        {courseNames.length === 0 ? (
+                          <p className="text-xs text-gray-500 italic p-3 text-center">
+                            No classes or courses found in the system.
+                          </p>
+                        ) : (
+                          courseNames.map((cName) => {
+                            const courseClasses = coursesMap.get(cName) || [];
+                            return (
+                              <div
+                                key={cName}
+                                className="border border-gray-200 dark:border-gray-800 rounded-xl p-3 bg-gray-50/40 dark:bg-slate-800/40"
+                              >
+                                <div className="flex items-center justify-between mb-2">
+                                  <span className="text-xs font-bold text-gray-800 dark:text-gray-200">
+                                    {cName} ({courseClasses.length} subjects)
+                                  </span>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                  {courseClasses.map((cls) => {
+                                    const isSelected = editForm.assignedClassIds.includes(cls.id);
+                                    return (
+                                      <button
+                                        key={cls.id}
+                                        type="button"
+                                        onClick={() => handleToggleClass(cls.id)}
+                                        className={`p-2.5 rounded-xl border text-left transition flex items-start gap-2.5 ${
+                                          isSelected
+                                            ? "border-purple-500 bg-purple-50/80 dark:bg-purple-900/30 text-purple-900 dark:text-purple-100"
+                                            : "border-gray-200 dark:border-gray-700 bg-white dark:bg-slate-800 text-gray-700 dark:text-gray-300 hover:border-gray-300"
+                                        }`}
+                                      >
+                                        <div className="mt-0.5 flex-shrink-0">
+                                          {isSelected ? (
+                                            <CheckSquare className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                                          ) : (
+                                            <Square className="w-4 h-4 text-gray-400" />
+                                          )}
+                                        </div>
+                                        <div className="min-w-0 flex-1">
+                                          <p className="text-xs font-bold truncate leading-tight">
+                                            {cls.subject}
+                                          </p>
+                                          <p className="text-[10px] text-gray-500 dark:text-gray-400 mt-0.5">
+                                            Sec {cls.section} • Sem {cls.semester}
+                                          </p>
+                                        </div>
+                                        {isSelected && (
+                                          <span className="text-[10px] font-bold text-red-500 dark:text-red-400">
+                                            Remove
+                                          </span>
+                                        )}
                                       </button>
                                     );
                                   })}

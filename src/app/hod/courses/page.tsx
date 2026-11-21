@@ -310,7 +310,7 @@ export default function CoursesPage() {
     try {
       await axios.put("/api/courses", {
         classId: editingSubject.classId,
-        teacherId: selectedTeacherId || undefined,
+        teacherId: selectedTeacherId !== undefined ? selectedTeacherId : "",
         slots: editSlots,
       });
 
@@ -324,6 +324,18 @@ export default function CoursesPage() {
       toast.error(msg);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleUnassignTeacher = async (classId: string, subjectName: string, teacherName: string) => {
+    if (!confirm(`Are you sure you want to remove teacher ${teacherName} from "${subjectName}"?`)) return;
+
+    try {
+      await axios.post("/api/teachers/unassign", { classId });
+      toast.success(`Removed teacher ${teacherName} from "${subjectName}"`);
+      fetchCourses();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || "Failed to remove teacher");
     }
   };
 
@@ -688,10 +700,20 @@ export default function CoursesPage() {
                                 <div className="flex items-center justify-between text-xs">
                                   <span className="text-gray-500">Teacher:</span>
                                   {s.isAssigned ? (
-                                    <span className="font-semibold text-gray-800 dark:text-gray-200 flex items-center gap-1">
-                                      <UserCheck className="w-3.5 h-3.5 text-green-600" />
-                                      {s.teacher}
-                                    </span>
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="font-semibold text-gray-800 dark:text-gray-200 flex items-center gap-1">
+                                        <UserCheck className="w-3.5 h-3.5 text-green-600" />
+                                        {s.teacher}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleUnassignTeacher(s.id, s.subject, s.teacher)}
+                                        title={`Remove ${s.teacher} from ${s.subject}`}
+                                        className="text-[10px] text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 font-bold hover:underline"
+                                      >
+                                        (Remove)
+                                      </button>
+                                    </div>
                                   ) : (
                                     <span className="font-medium text-amber-600 dark:text-amber-400 flex items-center gap-1">
                                       <UserX className="w-3.5 h-3.5" />
@@ -1011,7 +1033,7 @@ export default function CoursesPage() {
                       onChange={(e) => setSelectedTeacherId(e.target.value)}
                       className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-blue-500 text-sm"
                     >
-                      <option value="">-- Choose Teacher --</option>
+                      <option value="">-- No Teacher Assigned (Unassign/Remove) --</option>
                       {teachers.map((t) => (
                         <option key={t.id} value={t.id}>
                           {t.firstName} {t.lastName} ({t.email})
