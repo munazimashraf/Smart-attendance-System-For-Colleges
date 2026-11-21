@@ -661,7 +661,7 @@ function StudentRegistrationContent() {
         {/* Developed By Footer */}
         <div className="pt-3 border-t border-gray-100 dark:border-gray-800 text-center">
           <p className="text-[10px] tracking-wider uppercase font-semibold text-gray-400 dark:text-gray-500">
-            Developed By <span className="text-gray-600 dark:text-gray-300 font-bold">Munazim Ashraf Bhat</span>
+            Developed By <span className="text-gray-600 dark:text-gray-300 font-bold">MAB</span>
           </p>
         </div>
       </form>
