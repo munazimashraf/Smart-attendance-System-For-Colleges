@@ -18,6 +18,8 @@ import {
   FileSpreadsheet,
   Search,
   UserX,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 import { classesApi, attendanceApi } from "@/lib/api";
 import toast from "react-hot-toast";
@@ -51,6 +53,7 @@ export default function TeacherAttendancePage() {
   const [savingStudentId, setSavingStudentId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [isProjectorMode, setIsProjectorMode] = useState(false);
   const isPollingRef = useRef(false);
 
   // Quick class modal state
@@ -112,6 +115,7 @@ export default function TeacherAttendancePage() {
     setCurrentClass(selectedClass);
     setSessionToken(null);
     setQrActive(false);
+    setIsProjectorMode(false);
     try {
       setLoading(true);
       const students = await classesApi.getStudents(selectedClass.id);
@@ -399,6 +403,7 @@ export default function TeacherAttendancePage() {
         if (res.data?.limitReached) {
           setLimitReached(true);
           setQrActive(false);
+          setIsProjectorMode(false);
           setSessionToken(null);
           setDynamicQrCode(null);
           toast.error(res.data?.message || "Student limit reached! QR code deactivated.", { duration: 6000 });
@@ -446,6 +451,17 @@ export default function TeacherAttendancePage() {
     };
   }, [currentClass, qrActive, selectedDate]);
 
+  useEffect(() => {
+    if (!isProjectorMode) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsProjectorMode(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isProjectorMode]);
+
   const deactivateAttendance = async () => {
     if (!currentClass) return;
     try {
@@ -453,6 +469,7 @@ export default function TeacherAttendancePage() {
       setSessionToken(null);
       setDynamicQrCode(null);
       setQrActive(false);
+      setIsProjectorMode(false);
 
       // Auto-finalize remaining enrolled students as ABSENT so deductions immediately apply
       try {
@@ -705,20 +722,30 @@ export default function TeacherAttendancePage() {
                       </p>
                     </div>
 
-                    <div className="flex gap-2 w-full mt-2">
+                    <div className="flex flex-col gap-2 w-full mt-2">
                       <button
-                        onClick={activateAttendance}
-                        disabled={markingAttendance}
-                        className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition"
+                        type="button"
+                        onClick={() => setIsProjectorMode(true)}
+                        className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-gray-100 text-white dark:text-slate-900 rounded-xl text-xs font-bold transition inline-flex items-center justify-center gap-2 shadow-sm"
                       >
-                        Change Limit / Reset
+                        <Maximize2 className="w-4 h-4" />
+                        Open Projector Mode
                       </button>
-                      <button
-                        onClick={deactivateAttendance}
-                        className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-semibold transition"
-                      >
-                        Deactivate QR
-                      </button>
+                      <div className="flex gap-2 w-full">
+                        <button
+                          onClick={activateAttendance}
+                          disabled={markingAttendance}
+                          className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition"
+                        >
+                          Change Limit / Reset
+                        </button>
+                        <button
+                          onClick={deactivateAttendance}
+                          className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-semibold transition"
+                        >
+                          Deactivate QR
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ) : (
@@ -1354,6 +1381,113 @@ export default function TeacherAttendancePage() {
                 </div>
               </motion.div>
             </div>
+          )}
+        </AnimatePresence>
+
+        {/* FULL-SCREEN PROJECTOR MODE OVERLAY */}
+        <AnimatePresence>
+          {isProjectorMode && sessionToken && currentClass && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-50 bg-slate-950 text-white flex flex-col justify-between p-5 sm:p-8 md:p-10 overflow-y-auto"
+            >
+              {/* Top Bar */}
+              <div className="max-w-6xl w-full mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                    <span className="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-bold inline-flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                      LIVE ATTENDANCE
+                    </span>
+                    <span className="px-3 py-1 rounded-full bg-white/10 text-blue-200 text-xs font-semibold">
+                      Semester {currentClass.semester} • Section {currentClass.section}
+                    </span>
+                  </div>
+                  <h2 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight">
+                    {currentClass.subject}
+                  </h2>
+                  <p className="text-sm text-slate-300 mt-0.5">{currentClass.name}</p>
+                </div>
+
+                <div className="flex items-center gap-4 self-start sm:self-auto">
+                  <div className="bg-white/10 border border-white/15 rounded-2xl px-5 py-3 text-center">
+                    <p className="text-3xl sm:text-4xl font-black text-emerald-400 leading-none">
+                      {presentCount}
+                      <span className="text-lg sm:text-xl text-slate-400 font-semibold">
+                        {" "}
+                        / {maxStudentsLimit && maxStudentsLimit > 0 ? maxStudentsLimit : attendanceList.length}
+                      </span>
+                    </p>
+                    <p className="text-[11px] uppercase tracking-wider text-slate-300 font-semibold mt-1">
+                      Marked Present
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsProjectorMode(false)}
+                    className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-sm font-bold transition"
+                    title="Exit Projector Mode (Esc)"
+                  >
+                    <Minimize2 className="w-4 h-4" />
+                    <span className="hidden sm:inline">Exit</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Center Stage QR Code */}
+              <div className="my-auto py-6 flex flex-col items-center justify-center text-center">
+                <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-2xl border-4 border-white/90">
+                  <QRCodeSVG
+                    value={`${typeof window !== "undefined" ? window.location.origin : ""}/student/attendance?session=${encodeURIComponent(dynamicQrCode || sessionToken || "")}`}
+                    size={320}
+                    level="M"
+                    className="w-64 h-64 sm:w-80 sm:h-80 md:w-96 md:h-96"
+                  />
+                </div>
+
+                <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                  <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-xl bg-blue-500/20 border border-blue-400/30 text-sm font-bold text-blue-200">
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
+                    <span>Anti-Proxy Dynamic QR</span>
+                    <span className="font-mono bg-slate-900 text-white px-2.5 py-0.5 rounded-lg">
+                      Rotates in {countdownSeconds}s
+                    </span>
+                  </div>
+                </div>
+
+                <p className="mt-3 text-sm sm:text-base text-slate-300 max-w-md">
+                  Scan this live QR code from your phone camera to mark your attendance immediately.
+                </p>
+              </div>
+
+              {/* Bottom Controls */}
+              <div className="max-w-6xl w-full mx-auto flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/10">
+                <p className="text-xs text-slate-400">
+                  Press <kbd className="px-2 py-0.5 rounded bg-white/10 text-slate-200 font-mono">Esc</kbd> to exit projector view
+                </p>
+
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={deactivateAttendance}
+                    className="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-bold transition"
+                  >
+                    End &amp; Finalize Attendance
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsProjectorMode(false)}
+                    className="px-4 py-2.5 rounded-xl bg-white text-slate-900 hover:bg-slate-100 text-xs sm:text-sm font-bold transition inline-flex items-center gap-1.5"
+                  >
+                    <Minimize2 className="w-4 h-4" />
+                    Back to Dashboard
+                  </button>
+                </div>
+              </div>
+            </motion.div>
           )}
         </AnimatePresence>
       </div>
